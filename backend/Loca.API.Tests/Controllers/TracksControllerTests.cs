@@ -18,6 +18,7 @@ namespace Loca.API.Tests.Controllers;
 public sealed class TracksControllerTests
 {
     private readonly Mock<IStorageService> _mockStorage;
+    private readonly Mock<ITrackSyncService> _mockSync = new();
 
     public TracksControllerTests()
     {
@@ -417,33 +418,6 @@ public sealed class TracksControllerTests
     }
 
     [Fact]
-    public async Task Sync_ShouldNotImportSongsThatAlreadyExist()
-    {
-        await using var db = CreateDbContext();
-        var album = new Album { Id = Guid.NewGuid(), Title = "Al", ArtistName = "Unknown Artist" };
-        db.Albums.Add(album);
-        db.Tracks.Add(new Track { Title = "Song", ArtistName = "Unknown Artist", Duration = 5, StorageFileKey = "tracks/orig_Band - Song.mp3", AlbumId = album.Id });
-        await db.SaveChangesAsync();
-
-        _mockStorage.Setup(s => s.ListObjectKeysAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new[]
-            {
-                "tracks/orig_Band - Song.mp3",
-                "tracks/copy_Band - Song.mp3",   // стара копія вже відомої пісні
-                "tracks/n1_Band - New.mp3",
-                "tracks/n2_Band - New.mp3",      // дві копії нової пісні — імпортуємо одну
-            });
-
-        var controller = CreateController(db);
-        controller.ControllerContext = BuildControllerContext(Guid.NewGuid().ToString());
-
-        await controller.SyncFromStorage();
-
-        var titles = await db.Tracks.Select(t => t.Title).ToListAsync();
-        titles.Should().BeEquivalentTo(new[] { "Song", "New" });
-    }
-
-    [Fact]
     public async Task GetMine_ShouldReturnUnauthorized_WithoutUser()
     {
         await using var db = CreateDbContext();
@@ -460,7 +434,7 @@ public sealed class TracksControllerTests
         var env = new Mock<IWebHostEnvironment>();
         env.SetupGet(e => e.EnvironmentName).Returns(environment);
         var configuration = new ConfigurationBuilder().Build();
-        return new TracksController(db, _mockStorage.Object, env.Object, configuration);
+        return new TracksController(db, _mockStorage.Object, env.Object, configuration, _mockSync.Object);
     }
 
     [Fact]
@@ -473,23 +447,21 @@ public sealed class TracksControllerTests
         var result = await controller.SyncFromStorage();
 
         result.Result.Should().BeOfType<NotFoundResult>();
-        _mockStorage.Verify(s => s.ListObjectKeysAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _mockSync.Verify(s => s.SyncAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task Sync_ShouldNotAssignOwnerToImportedTracks()
+    public async Task Sync_ShouldDelegateToSyncService_InDevelopment()
     {
         await using var db = CreateDbContext();
-        _mockStorage.Setup(s => s.ListObjectKeysAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new[] { "tracks/n1_Band - New.mp3" });
-
+        var expected = new TrackSyncResponseDto { AudioFilesScanned = 3, NewTracksCreated = 1 };
+        _mockSync.Setup(s => s.SyncAsync(It.IsAny<CancellationToken>())).ReturnsAsync(expected);
         var controller = CreateController(db);
         controller.ControllerContext = BuildControllerContext(Guid.NewGuid().ToString());
 
-        await controller.SyncFromStorage();
+        var result = await controller.SyncFromStorage();
 
-        var imported = await db.Tracks.SingleAsync();
-        imported.OwnerId.Should().BeNull();
+        result.Result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeSameAs(expected);
     }
 
     [Fact]

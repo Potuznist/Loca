@@ -1,4 +1,5 @@
 using Loca.API.Data;
+using Loca.API.Extensions;
 using Loca.API.DTOs;
 using Loca.API.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -27,16 +28,10 @@ public sealed class UsersController : ControllerBase
         _geocoding = geocoding;
     }
 
-    private Guid? GetUserId()
-    {
-        var value = User.FindFirst("userId")?.Value;
-        return Guid.TryParse(value, out var id) ? id : null;
-    }
-
     [HttpGet("me")]
     public async Task<ActionResult<UserProfileDto>> GetMe(CancellationToken ct = default)
     {
-        var userId = GetUserId();
+        var userId = User.GetUserId();
         if (userId is null)
             return Unauthorized();
 
@@ -64,7 +59,7 @@ public sealed class UsersController : ControllerBase
         [FromBody] UpdateProfileRequestDto request,
         CancellationToken ct = default)
     {
-        var userId = GetUserId();
+        var userId = User.GetUserId();
         if (userId is null)
             return Unauthorized();
 
@@ -94,7 +89,7 @@ public sealed class UsersController : ControllerBase
         [FromBody] UpdateLocationRequestDto request,
         CancellationToken ct = default)
     {
-        var userId = GetUserId();
+        var userId = User.GetUserId();
         if (userId is null)
             return Unauthorized();
 
@@ -131,7 +126,7 @@ public sealed class UsersController : ControllerBase
         [FromBody] ChangePasswordRequestDto request,
         CancellationToken ct = default)
     {
-        var userId = GetUserId();
+        var userId = User.GetUserId();
         if (userId is null)
             return Unauthorized();
 

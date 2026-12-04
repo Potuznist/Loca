@@ -71,8 +71,13 @@ backend/
 │   │   └── StorageController   # Presigned PUT URLs (audio + jpeg/png/webp covers); GET download-url only for keys referenced by tracks/albums; DELETE /{**key} (`tracks/` keys only, owner of linked track/album) [Authorize]
 │   ├── Services/
 │   │   ├── MinioStorageService # IStorageService — AWSSDK.S3, ForcePathStyle=true
-│   │   └── BucketInitializer   # Auto-creates `loca-audio-files` bucket on startup
-│   ├── Interfaces/IStorageService.cs
+│   │   ├── TrackSyncService    # ITrackSyncService — imports bucket mp3s into the catalog (behind POST /api/tracks/sync)
+│   │   ├── AudioMetadataReader # IAudioMetadataReader — ID3 tags + duration via TagLib#, never throws (except cancellation)
+│   │   ├── StorageKeys         # Shared rule: user uploads live under `tracks/`, no `..`
+│   │   ├── TokenService, NominatimGeocodingService
+│   │   └── BucketInitializer   # Auto-creates `loca-audio-files` bucket on startup + Development seed
+│   ├── Extensions/             # ClaimsPrincipal.GetUserId()
+│   ├── Interfaces/             # IStorageService, ITrackSyncService, IAudioMetadataReader, ITokenService, IGeocodingService
 │   ├── Data/ApplicationDbContext.cs
 │   ├── Models/                 # User, Track, Album
 │   ├── DTOs/
@@ -82,7 +87,7 @@ backend/
     └── Services/
 ```
 
-**Auth**: JWT config lives only in the `Jwt` section (read by both `Program.cs` and `TokenService`); outside Development the app refuses to start with the placeholder or a <32-byte `Jwt:SecretKey`. `/api/auth/*` is rate-limited (10 req/min per IP, policy `auth`). Claims: `sub` (userId), `userId` (string), `username`. Read userId via `"userId"` claim — not `ClaimTypes.NameIdentifier`.
+**Auth**: JWT config lives only in the `Jwt` section (read by both `Program.cs` and `TokenService`); outside Development the app refuses to start with the placeholder or a <32-byte `Jwt:SecretKey`. `/api/auth/*` is rate-limited (10 req/min per IP, policy `auth`). Claims: `sub` (userId), `userId` (string), `username`. Read the user id with `User.GetUserId()` (`Extensions/ClaimsPrincipalExtensions`, parses the `"userId"` claim, null if anonymous) — not `ClaimTypes.NameIdentifier`.
 
 **Storage upload flow**: client calls `POST /api/storage/upload-url?fileName=&contentType=` → receives presigned PUT URL → uploads directly to MinIO → creates Track record with the returned key. Key format: `tracks/{Guid:N}_{fileName}`.
 
@@ -92,7 +97,7 @@ backend/
 
 **CORS**: `FrontendDevServer` policy allows `http://localhost:5173`.
 
-**Conventions**: Ukrainian comments in code. Nullable reference types + implicit usings enabled. `CancellationToken ct = default` on async controller methods.
+**Conventions**: Ukrainian comments in code. Nullable reference types + implicit usings enabled. `CancellationToken ct = default` on async controller methods. Controllers stay thin; multi-step logic that is not a simple EF query goes into `Services/` behind an interface in `Interfaces/` (registered in `Program.cs`). Log through `ILogger<T>`, never `Console.WriteLine`.
 
 ### Frontend
 

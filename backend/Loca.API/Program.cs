@@ -40,6 +40,8 @@ builder.Services.AddSingleton<IAmazonS3>(_ =>
 builder.Services.AddControllers();
 builder.Services.AddScoped<Loca.API.Interfaces.IStorageService, MinioStorageService>();
 builder.Services.AddScoped<Loca.API.Interfaces.ITokenService, TokenService>();
+builder.Services.AddScoped<Loca.API.Interfaces.IAudioMetadataReader, AudioMetadataReader>();
+builder.Services.AddScoped<Loca.API.Interfaces.ITrackSyncService, TrackSyncService>();
 builder.Services.AddScoped<Microsoft.AspNetCore.Identity.IPasswordHasher<Loca.API.Models.User>,
     Microsoft.AspNetCore.Identity.PasswordHasher<Loca.API.Models.User>>();
 
