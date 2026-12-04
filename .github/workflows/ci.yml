@@ -50,7 +50,7 @@ jobs:
 
       - name: Install
         # pnpm-lock.yaml не зберігається в репозиторії
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Typecheck
         run: pnpm typecheck

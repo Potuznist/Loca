@@ -269,9 +269,11 @@ export default function ArtistsMap() {
             style={{ height: '100%', width: '100%' }}
             zoomControl={false}
           >
+            {/* CARTO-тайли тепер вимагають API-ключ — беремо стандартні тайли OSM і затемнюємо їх фільтром */}
             <TileLayer
-              url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-              attribution='&copy; <a href="https://carto.com/attributions">CARTO</a>'
+              url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+              className="map-tiles-dark"
               maxZoom={19}
             />
             {artistsWithCoords.map(artist => (

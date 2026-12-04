@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Loca** — music streaming service for local/regional artists. Monorepo with:
 - `backend/` — ASP.NET Core Web API (`.NET 10`), PostgreSQL, MinIO, JWT auth
-- `frontend/` — React + Vite web app (Figma Make export, shadcn/ui + Radix + Tailwind v4)
+- `frontend/` — React + Vite web app (Tailwind v4, Zustand, Leaflet)
 
 ## Commands
 
@@ -106,10 +106,10 @@ frontend/
 │   │   ├── services/api.ts     # apiRequest<T>(), ApiError class, token helpers
 │   │   ├── services/auth.ts    # login/register API calls
 │   │   ├── services/upload.ts  # presigned upload (XHR progress), audio duration; used by UploadTrack (/upload), MyTracks (/my-tracks)
-│   │   ├── components/ui/      # shadcn/ui components (Radix primitives)
+│   │   ├── components/ui/      # dialog (shadcn/ui on Radix) + cn() helper
 │   │   └── [Page].tsx          # One file per route/screen
 │   └── styles/theme.css        # CSS variables for design tokens
-└── vite.config.ts              # @-alias → src/, figma:asset/ resolver
+└── vite.config.ts              # @-alias → src/, /api proxy → :5115
 ```
 
 **API client**: `apiRequest<T>` in `services/api.ts` auto-attaches Bearer token from localStorage. Throws `ApiError` (with `.status` and `.details.errors` for validation) on non-2xx. Backend URL via `VITE_API_BASE_URL` env var (default `http://localhost:5115`).
