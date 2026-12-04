@@ -88,6 +88,59 @@ public sealed class AlbumsControllerTests
         result.Result.Should().BeOfType<BadRequestObjectResult>();
     }
 
+    [Theory]
+    [InlineData("covers/seed.jpg")]
+    [InlineData("other/secret.bin")]
+    [InlineData("tracks/../covers/seed.jpg")]
+    public async Task Create_ShouldRejectCoverKeysOutsideUploads(string coverKey)
+    {
+        await using var db = CreateDbContext();
+        var controller = CreateController(db);
+
+        var result = await controller.Create(new CreateAlbumRequestDto { Title = "A", ArtistName = "B", CoverImageUrl = coverKey });
+
+        result.Result.Should().BeOfType<BadRequestObjectResult>();
+        (await db.Albums.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Create_ShouldRejectCover_WhenObjectNotUploaded()
+    {
+        await using var db = CreateDbContext();
+        _mockStorage.Setup(x => x.ObjectExistsAsync("tracks/ghost.jpg", It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        var controller = CreateController(db);
+
+        var result = await controller.Create(new CreateAlbumRequestDto { Title = "A", ArtistName = "B", CoverImageUrl = "tracks/ghost.jpg" });
+
+        result.Result.Should().BeOfType<BadRequestObjectResult>();
+    }
+
+    [Fact]
+    public async Task Create_ShouldNotAttachInvalidCover_ToExistingAlbum()
+    {
+        await using var db = CreateDbContext();
+        db.Albums.Add(new Album { Id = Guid.NewGuid(), Title = "A", ArtistName = "B" });
+        await db.SaveChangesAsync();
+        var controller = CreateController(db);
+
+        var result = await controller.Create(new CreateAlbumRequestDto { Title = "A", ArtistName = "B", CoverImageUrl = "covers/seed.jpg" });
+
+        result.Result.Should().BeOfType<BadRequestObjectResult>();
+        (await db.Albums.SingleAsync()).CoverImageUrl.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Create_ShouldAcceptUploadedCover()
+    {
+        await using var db = CreateDbContext();
+        _mockStorage.Setup(x => x.ObjectExistsAsync("tracks/abc_cover.jpg", It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var controller = CreateController(db);
+
+        await controller.Create(new CreateAlbumRequestDto { Title = "A", ArtistName = "B", CoverImageUrl = "tracks/abc_cover.jpg" });
+
+        (await db.Albums.SingleAsync()).CoverImageUrl.Should().Be("tracks/abc_cover.jpg");
+    }
+
     private AlbumsController CreateController(ApplicationDbContext db) => new(db, _mockStorage.Object);
 
     private static ApplicationDbContext CreateDbContext()

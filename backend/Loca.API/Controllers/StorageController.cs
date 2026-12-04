@@ -1,6 +1,7 @@
 using Loca.API.Data;
 using Loca.API.DTOs;
 using Loca.API.Interfaces;
+using Loca.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -113,7 +114,7 @@ public sealed class StorageController : ControllerBase
         key = Uri.UnescapeDataString(key);
 
         // Видаляти можна лише файли, завантажені користувачами через upload-url
-        if (!key.StartsWith("tracks/", StringComparison.Ordinal) || key.Contains("..", StringComparison.Ordinal))
+        if (!StorageKeys.IsUserUpload(key))
             return BadRequest(new { message = "key is invalid." });
 
         // Об'єкт, прив'язаний до треку, може видалити лише власник треку

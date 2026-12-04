@@ -2,6 +2,7 @@ using Loca.API.Data;
 using Loca.API.DTOs;
 using Loca.API.Interfaces;
 using Loca.API.Models;
+using Loca.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -85,6 +86,18 @@ public sealed class AlbumsController : ControllerBase
         var title = request.Title.Trim();
         var artistName = request.ArtistName.Trim();
 
+        // Обкладинка — лише файл, завантажений через upload-url; інакше через альбом можна було б
+        // отримати посилання на довільний об'єкт бакета (download-url видає URL на обкладинки альбомів)
+        var coverKey = string.IsNullOrWhiteSpace(request.CoverImageUrl) ? null : request.CoverImageUrl.Trim();
+        if (coverKey is not null)
+        {
+            if (!StorageKeys.IsUserUpload(coverKey))
+                return BadRequest(new { message = "CoverImageUrl is invalid." });
+
+            if (!await _storageService.ObjectExistsAsync(coverKey, ct))
+                return BadRequest(new { message = "Cover image was not uploaded." });
+        }
+
         var album = await _db.Albums.FirstOrDefaultAsync(a => a.Title == title && a.ArtistName == artistName, ct);
         var created = album is null;
         if (album is null)
@@ -94,16 +107,16 @@ public sealed class AlbumsController : ControllerBase
                 Id = Guid.NewGuid(),
                 Title = title,
                 ArtistName = artistName,
-                CoverImageUrl = string.IsNullOrWhiteSpace(request.CoverImageUrl) ? null : request.CoverImageUrl.Trim(),
+                CoverImageUrl = coverKey,
                 ReleaseDate = DateTime.UtcNow,
             };
             _db.Albums.Add(album);
             await _db.SaveChangesAsync(ct);
         }
-        else if (string.IsNullOrWhiteSpace(album.CoverImageUrl) && !string.IsNullOrWhiteSpace(request.CoverImageUrl))
+        else if (string.IsNullOrWhiteSpace(album.CoverImageUrl) && coverKey is not null)
         {
             // Альбом без обкладинки отримує обкладинку першого треку, який її має
-            album.CoverImageUrl = request.CoverImageUrl.Trim();
+            album.CoverImageUrl = coverKey;
             await _db.SaveChangesAsync(ct);
         }
 
