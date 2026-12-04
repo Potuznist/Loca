@@ -23,9 +23,9 @@ pnpm-debug.log*
 # Lockfiles (keep at least one if you use it)
 package-lock.json
 yarn.lock
-pnpm-lock.yaml# Node modules
+
+# Node modules
 node_modules/
-pnpm-lock.yaml
 
 # Build outputs
 dist/

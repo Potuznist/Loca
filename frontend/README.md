@@ -1,11 +1,12 @@
+# Loca: frontend
 
-  # Mobile App Registration Screen
+React 18 + TypeScript SPA на Vite і Tailwind CSS v4. Загальний опис, архітектура і запуск усього проєкту описані в [кореневому README](../README.md).
 
-  This is a code bundle for Mobile App Registration Screen. The original project is available at https://www.figma.com/design/dEqVszb7cL7704LqfMS0Xg/Mobile-App-Registration-Screen.
+```bash
+pnpm install
+pnpm dev         # http://localhost:5173, /api проксіюється на http://localhost:5115
+pnpm typecheck   # tsc --noEmit (запускається в CI)
+pnpm build
+```
 
-  ## Running the code
-
-  Run `npm i` to install the dependencies.
-
-  Run `npm run dev` to start the development server.
-  
+Адресу API можна змінити змінною `VITE_API_BASE_URL`.

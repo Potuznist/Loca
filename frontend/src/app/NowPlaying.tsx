@@ -274,28 +274,8 @@ export default function NowPlaying() {
           </div>
 
           <div className="relative mx-auto w-full max-w-5xl pb-2">
-            <div className="relative mb-4 min-h-8 text-center pointer-events-none">
+            <div className="relative mb-4 text-center pointer-events-none">
               {showMemoryInput ? renderMemoryComposer('left-1/2 bottom-full mb-4 -translate-x-1/2', 'w-[min(92vw,34rem)]') : null}
-
-              <AnimatePresence mode="wait">
-                {loadingMemories ? (
-                  <motion.div key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-sm text-gray-400">
-                    Завантаження спогадів...
-                  </motion.div>
-                ) : memories.length > 1 ? (
-                  <motion.div key={memories[visibleIndex]?.id ?? visibleIndex} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.35 }} className="text-sm text-gray-300">
-                    “{memories[visibleIndex]?.content}”
-                  </motion.div>
-                ) : memories.length === 1 ? (
-                  <motion.div key={memories[0].id} initial={{ opacity: 1 }} animate={{ opacity: 1 }} className="text-sm text-gray-300">
-                    “{memories[0].content}”
-                  </motion.div>
-                ) : (
-                  <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-sm text-gray-500">
-                    Поділіться своїм спогадом!
-                  </motion.div>
-                )}
-              </AnimatePresence>
             </div>
 
             <div className="flex items-center justify-center gap-3 text-sm text-gray-300">
