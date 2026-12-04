@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { clearAuthToken, getAuthToken, setAuthToken } from '../services/api';
+import { AUTH_EXPIRED_EVENT, clearAuthToken, getAuthToken, setAuthToken } from '../services/api';
+
+const AUDIO_STATE_KEY = 'loca.audioState.v1';
 
 type JwtPayload = {
   userId?: string;
@@ -114,16 +116,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signIn = (token: string) => {
+    const user = buildUser(token);
+
+    // Не вважаємо користувача автентифікованим, якщо токен недійсний або прострочений
+    if (!user) {
+      clearAuthToken();
+      setAuthState({ token: null, user: null, isAuthenticated: false });
+      throw new Error('Отримано недійсний токен авторизації.');
+    }
+
     setAuthToken(token);
     setAuthState({
       token,
-      user: buildUser(token),
+      user,
       isAuthenticated: true,
     });
   };
 
   const logout = () => {
     clearAuthToken();
+    // Черга відтворення не повинна переходити до наступного користувача
+    localStorage.removeItem(AUDIO_STATE_KEY);
+    const audio = document.getElementById('global-audio-player') as HTMLAudioElement | null;
+    audio?.pause();
     setAuthState({
       token: null,
       user: null,
@@ -138,9 +153,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    window.addEventListener('storage', handleStorage);
+    // Сервер повернув 401 — токен більше недійсний
+    const handleExpired = () => {
+      setAuthState({ token: null, user: null, isAuthenticated: false });
+    };
 
-    return () => window.removeEventListener('storage', handleStorage);
+    // Перевіряємо термін дії токена періодично, а не лише при завантаженні
+    const interval = window.setInterval(() => {
+      const current = getAuthToken();
+      if (current && !buildUser(current)) {
+        refreshAuth();
+      }
+    }, 60_000);
+
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener(AUTH_EXPIRED_EVENT, handleExpired);
+
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener(AUTH_EXPIRED_EVENT, handleExpired);
+      window.clearInterval(interval);
+    };
   }, []);
 
   const value = useMemo<AuthContextValue>(

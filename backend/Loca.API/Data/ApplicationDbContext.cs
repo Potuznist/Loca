@@ -27,6 +27,11 @@ namespace Loca.API.Data
                 // Видалено HasConversion, оскільки властивість Duration вже є типом int
                 entity.Property(e => e.Duration)
                     .IsRequired();
+
+                entity.HasOne(e => e.Owner)
+                    .WithMany()
+                    .HasForeignKey(e => e.OwnerId)
+                    .OnDelete(DeleteBehavior.SetNull);
             });
 
             modelBuilder.Entity<UserLikedTrack>(entity =>

@@ -3,6 +3,7 @@ import { apiRequest } from './api';
 export type UserProfileDto = {
   id: string;
   email: string;
+  username?: string | null;
   city?: string | null;
   createdAt: string;
   likedTracksCount: number;
@@ -11,6 +12,7 @@ export type UserProfileDto = {
 export type UpdateProfileRequestDto = {
   email: string;
   city?: string | null;
+  username?: string | null;
 };
 
 export type UpdateLocationRequestDto = {

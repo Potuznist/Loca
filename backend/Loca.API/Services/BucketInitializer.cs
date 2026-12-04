@@ -40,6 +40,15 @@ public static class BucketInitializer
 
         // Resolve DbContext and seed folder
         var db = scope.ServiceProvider.GetRequiredService<Loca.API.Data.ApplicationDbContext>();
+
+        // Виправляємо тестового користувача, створеного раніше з недійсним (dummy) хешем пароля.
+        var legacyUser = await db.Users.FirstOrDefaultAsync(u => u.Email == "listener@loca.fm");
+        if (legacyUser != null && legacyUser.PasswordHash.StartsWith("$2a$11$0wT1Z3z1Z3z1Z3z1Z3z1Z", StringComparison.Ordinal))
+        {
+            legacyUser.PasswordHash = BCrypt.Net.BCrypt.HashPassword("listener123");
+            await db.SaveChangesAsync();
+        }
+
         if (await db.Tracks.AnyAsync())
         {
             logger.LogInformation("Database already contains tracks - skipping seed.");
@@ -68,7 +77,9 @@ public static class BucketInitializer
                     Id = testUserId,
                     Email = "listener@loca.fm",
                     Username = "LocaListener",
-                    PasswordHash = "$2a$11$0wT1Z3z1Z3z1Z3z1Z3z1Z.0wT1Z3z1Z3z1Z3z1Z3z1Z3z1Z3z1Z3z", // dummy hash
+                    // Тестовий акаунт: listener@loca.fm / listener123
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("listener123"),
+                    City = "Kyiv",
                     CreatedAt = DateTime.UtcNow
                 };
                 db.Users.Add(testUser);
@@ -133,7 +144,9 @@ public static class BucketInitializer
                 }
 
                 // Ensure album exists
-                var album = await db.Albums.Where(a => a.Title == albumName && a.ArtistName == artist).FirstOrDefaultAsync();
+                // Спершу шукаємо серед щойно доданих (ще не збережених) альбомів — інакше кожен трек створить дубль
+                var album = db.Albums.Local.FirstOrDefault(a => a.Title == albumName && a.ArtistName == artist)
+                            ?? await db.Albums.Where(a => a.Title == albumName && a.ArtistName == artist).FirstOrDefaultAsync();
                 if (album == null)
                 {
                     album = new Loca.API.Models.Album
@@ -165,7 +178,7 @@ public static class BucketInitializer
                     Duration = durationSeconds,
                     StorageFileKey = trackKey,
                     CoverImageUrl = coverKey,
-                    LocationName = "LocalSeed",
+                    LocationName = "Kyiv",
                     Album = album,
                     Legend = legend,
                 };

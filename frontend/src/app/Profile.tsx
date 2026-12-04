@@ -1,97 +1,59 @@
-import { Home as HomeIcon, Search, Library, User as UserIcon, Settings, ChevronRight, Music, Heart, Users as UsersIcon, LogOut, Bell, Globe, Edit } from 'lucide-react';
-import { Link } from 'react-router';
+import { Home as HomeIcon, Search, Library, User as UserIcon, Settings, ChevronRight, Music, Heart, LogOut, Bell, Globe, Edit, Upload } from 'lucide-react';
+import { Link, useNavigate } from 'react-router';
+import PlaylistCover from './components/PlaylistCover';
 import { ImageWithFallback } from './components/figma/ImageWithFallback';
 import AuthActions from './components/AuthActions';
 import { useAuth } from './context/AuthContext';
 import { useEffect, useState } from 'react';
 import { getProfile, type UserProfileDto } from './services/users';
+import { getPlaylists, type PlaylistResponseDto } from './services/playlists';
+import { getMyMemories, type MemoryCarouselItemDto } from './services/memories';
+import { usePlayTrackById } from './hooks/usePlayTrackById';
 
 export default function Profile() {
   const { logout } = useAuth();
+  const navigate = useNavigate();
+  const { playTrack } = usePlayTrackById();
   const [profile, setProfile] = useState<UserProfileDto | null>(null);
+  const [playlists, setPlaylists] = useState<PlaylistResponseDto[]>([]);
+  const [memories, setMemories] = useState<MemoryCarouselItemDto[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    getProfile()
-      .then(setProfile)
-      .catch(console.error)
-      .finally(() => setLoading(false));
+    let cancelled = false;
+    // Окремі запити не блокують один одного: помилка в одному не ламає всю сторінку
+    Promise.allSettled([getProfile(), getPlaylists(), getMyMemories()])
+      .then(([profileRes, playlistsRes, memoriesRes]) => {
+        if (cancelled) return;
+        if (profileRes.status === 'fulfilled') setProfile(profileRes.value);
+        else console.error(profileRes.reason);
+        if (playlistsRes.status === 'fulfilled') setPlaylists(playlistsRes.value);
+        if (memoriesRes.status === 'fulfilled') setMemories(memoriesRes.value ?? []);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // Mock data for playlists
-  const myPlaylists = [
-    {
-      id: 1,
-      name: 'Літні вечори 2025',
-      tracks: 48,
-      cover: 'https://images.unsplash.com/photo-1629923759854-156b88c433aa?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxtdXNpYyUyMGFsYnVtJTIwdmlueWwlMjBjb3ZlcnxlbnwxfHx8fDE3NzQ5NTQzMDV8MA&ixlib=rb-4.1.0&q=80&w=1080',
-    },
-    {
-      id: 2,
-      name: 'Карпатські ритми',
-      tracks: 32,
-      cover: 'https://images.unsplash.com/photo-1646480512847-64d58ff2b0aa?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHx1a3JhaW5pYW4lMjBiYW5kJTIwY29uY2VydHxlbnwxfHx8fDE3NzQ5NjUxOTB8MA&ixlib=rb-4.1.0&q=80&w=1080',
-    },
-    {
-      id: 3,
-      name: 'Наша дорожня музика',
-      tracks: 67,
-      cover: 'https://images.unsplash.com/photo-1589577507866-d0a067bf8920?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxyb2FkJTIwdHJpcCUyMGNhciUyMGRyaXZpbmd8ZW58MXx8fHwxNzc0OTY1OTI0fDA&ixlib=rb-4.1.0&q=80&w=1080',
-    },
-  ];
+  const handleLogout = () => {
+    logout();
+    navigate('/login', { replace: true });
+  };
 
-  // Mock data for recent listening
-  const recentListening = [
-    {
-      id: 1,
-      name: 'OTOY',
-      image: 'https://images.unsplash.com/photo-1764014353214-617155ead811?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxpbmRpZSUyMG11c2ljaWFuJTIwcG9ydHJhaXR8ZW58MXx8fHwxNzc0OTY1MTg5fDA&ixlib=rb-4.1.0&q=80&w=1080',
-      type: 'Артист',
-    },
-    {
-      id: 2,
-      name: 'Сестри Тельнюк',
-      image: 'https://images.unsplash.com/photo-1759415508344-a7515b352f2e?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxmZW1hbGUlMjBzaW5nZXIlMjBwZXJmb3JtZXJ8ZW58MXx8fHwxNzc0ODc1NTk1fDA&ixlib=rb-4.1.0&q=80&w=1080',
-      type: 'Артист',
-    },
-    {
-      id: 3,
-      name: 'Lviv Rebels',
-      image: 'https://images.unsplash.com/photo-1599594407558-957c79005316?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxndWl0YXIlMjBwbGF5ZXIlMjBwb3J0cmFpdHxlbnwxfHx8fDE3NzQ5NjUxOTF8MA&ixlib=rb-4.1.0&q=80&w=1080',
-      type: 'Артист',
-    },
-    {
-      id: 4,
-      name: 'DJ Karpatski',
-      image: 'https://images.unsplash.com/photo-1634284633072-a98a84684ab2?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxkaiUyMGhlYWRwaG9uZXMlMjBtdXNpY3xlbnwxfHx8fDE3NzQ5NjUxOTF8MA&ixlib=rb-4.1.0&q=80&w=1080',
-      type: 'Артист',
-    },
-  ];
-
-  // Mock data for memories
-  const myMemories = [
-    {
-      id: 1,
-      track: 'Літо',
-      artist: 'OTOY',
-      memory: 'Цей трек асоціюється в мене з літом 2025, коли ми їздили на море…',
-      image: 'https://images.unsplash.com/photo-1629923759854-156b88c433aa?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxtdXNpYyUyMGFsYnVtJTIwdmlueWwlMjBjb3ZlcnxlbnwxfHx8fDE3NzQ5NTQzMDV8MA&ixlib=rb-4.1.0&q=80&w=1080',
-    },
-    {
-      id: 2,
-      track: 'Вечір у Львові',
-      artist: 'Сестри Тельнюк',
-      memory: 'Ця композиція нагадує мені про перше побачення в старому місті…',
-      image: 'https://images.unsplash.com/photo-1645919268997-e8f6d5ee81e6?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxhbGJ1bSUyMGNvdmVyJTIwYXJ0JTIwYWJzdHJhY3R8ZW58MXx8fHwxNzc0OTY1MTkyfDA&ixlib=rb-4.1.0&q=80&w=1080',
-    },
-  ];
+  const displayName = profile?.username || profile?.email || 'Користувач';
+  const myPlaylists = playlists.slice(0, 3);
+  const myMemories = memories.slice(0, 2);
 
   // Settings menu items
   const settingsItems = [
+    { id: 0, icon: Upload, label: 'Мої треки', color: 'text-purple-400', path: '/my-tracks' },
     { id: 1, icon: Edit, label: 'Редагувати профіль', color: 'text-purple-400', path: '/edit-profile' },
     { id: 2, icon: Globe, label: 'Мова', color: 'text-gray-400', path: '/change-language' },
     { id: 3, icon: Bell, label: 'Сповіщення', color: 'text-gray-400', path: '/notifications' },
-    { id: 4, icon: LogOut, label: 'Вийти з акаунта', color: 'text-red-400', onClick: logout },
+    { id: 4, icon: LogOut, label: 'Вийти з акаунта', color: 'text-red-400', onClick: handleLogout },
   ];
 
   if (loading) {
@@ -123,27 +85,28 @@ export default function Profile() {
         {/* Profile Header */}
         <div className="flex flex-col items-center text-center">
           <div className="w-28 h-28 rounded-full bg-gradient-to-br from-purple-500 to-purple-600 flex items-center justify-center shadow-xl shadow-purple-500/30 mb-4 border-4 border-white/10 overflow-hidden">
-            <UserIcon className="w-14 h-14 text-white" />
+            <span className="text-[44px] font-semibold text-white">{displayName.charAt(0).toUpperCase()}</span>
           </div>
-          <h2 className="text-[24px] font-semibold text-white mb-1">{profile?.email ?? 'Користувач'}</h2>
+          <h2 className="text-[24px] font-semibold text-white mb-1 break-all">{displayName}</h2>
+          {profile?.username ? <p className="text-[13px] text-gray-500 mb-1">{profile.email}</p> : null}
           {profile?.city ? <p className="text-[13px] text-gray-400 mb-2">{profile.city}</p> : null}
         </div>
 
         {/* Stats Row */}
         <div className="flex items-center justify-center gap-8 py-4">
           <div className="text-center">
-            <p className="text-[20px] font-semibold text-white mb-1">12</p>
+            <p className="text-[20px] font-semibold text-white mb-1">{playlists.length}</p>
             <p className="text-[12px] text-gray-400">Плейлисти</p>
           </div>
           <div className="w-px h-10 bg-white/10"></div>
           <div className="text-center">
-            <p className="text-[20px] font-semibold text-white mb-1">248</p>
+            <p className="text-[20px] font-semibold text-white mb-1">{profile?.likedTracksCount ?? 0}</p>
             <p className="text-[12px] text-gray-400">Вподобані</p>
           </div>
           <div className="w-px h-10 bg-white/10"></div>
           <div className="text-center">
-            <p className="text-[20px] font-semibold text-white mb-1">34</p>
-            <p className="text-[12px] text-gray-400">Підписки</p>
+            <p className="text-[20px] font-semibold text-white mb-1">{memories.length}</p>
+            <p className="text-[12px] text-gray-400">Спогади</p>
           </div>
         </div>
 
@@ -157,46 +120,21 @@ export default function Profile() {
             </Link>
           </div>
           <div className="space-y-3">
+            {myPlaylists.length === 0 && (
+              <p className="text-[13px] text-gray-500">У вас ще немає плейлистів.</p>
+            )}
             {myPlaylists.map((playlist) => (
               <Link
-                to="/album"
+                to={`/playlist/${playlist.id}`}
                 key={playlist.id}
                 className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 flex items-center gap-4 hover:bg-white/10 transition-all duration-200 group"
               >
-                <div className="w-16 h-16 rounded-xl overflow-hidden bg-white/10 flex-shrink-0">
-                  <ImageWithFallback
-                    src={playlist.cover}
-                    alt={playlist.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                </div>
+                <PlaylistCover coverImageUrls={playlist.coverImageUrls} sizeClass="w-16 h-16" />
                 <div className="flex-1 text-left min-w-0">
                   <h4 className="text-[15px] font-medium text-white truncate mb-1">{playlist.name}</h4>
-                  <p className="text-[12px] text-gray-400">{playlist.tracks} треків</p>
+                  <p className="text-[12px] text-gray-400">{playlist.trackCount} треків</p>
                 </div>
                 <Music className="w-5 h-5 text-gray-500 flex-shrink-0" />
-              </Link>
-            ))}
-          </div>
-        </div>
-
-        {/* Recently Listened Section */}
-        <div>
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-[18px] font-semibold text-white">Нещодавно прослухано</h3>
-          </div>
-          <div className="flex gap-3 overflow-x-auto scrollbar-hide pb-2">
-            {recentListening.map((item) => (
-              <Link to="/album" key={item.id} className="flex-shrink-0 w-28">
-                <div className="w-28 h-28 rounded-2xl overflow-hidden bg-white/5 mb-2 border border-white/10 group cursor-pointer">
-                  <ImageWithFallback
-                    src={item.image}
-                    alt={item.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                </div>
-                <p className="text-[12px] text-white font-medium truncate">{item.name}</p>
-                <p className="text-[11px] text-gray-500">{item.type}</p>
               </Link>
             ))}
           </div>
@@ -212,28 +150,31 @@ export default function Profile() {
             </Link>
           </div>
           <div className="space-y-3">
+            {myMemories.length === 0 && (
+              <p className="text-[13px] text-gray-500">Ви ще не залишили жодного спогаду.</p>
+            )}
             {myMemories.map((memory) => (
-              <Link to="/now-playing" key={memory.id}>
+              <button type="button" className="block w-full text-left" onClick={() => void playTrack(memory.trackId)} key={memory.memoryId}>
                 <div
                   className="rounded-2xl bg-gradient-to-br from-purple-900/20 to-purple-950/20 border border-purple-500/20 p-4 backdrop-blur-sm hover:from-purple-900/30 hover:to-purple-950/30 transition-colors cursor-pointer"
                 >
                   <div className="flex gap-3 mb-3">
                     <div className="w-14 h-14 rounded-xl overflow-hidden bg-white/10 flex-shrink-0">
                       <ImageWithFallback
-                        src={memory.image}
-                        alt={memory.track}
+                        src={memory.coverImageUrl ?? ''}
+                        alt={memory.title}
                         className="w-full h-full object-cover"
                       />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-[14px] font-medium text-white truncate">{memory.track}</p>
-                      <p className="text-[12px] text-gray-400 truncate">{memory.artist}</p>
+                      <p className="text-[14px] font-medium text-white truncate">{memory.title}</p>
+                      <p className="text-[12px] text-gray-400 truncate">{memory.artistName}</p>
                     </div>
                     <Heart className="w-5 h-5 text-purple-400 flex-shrink-0 fill-purple-400" />
                   </div>
-                  <p className="text-[13px] text-gray-300 leading-relaxed">{memory.memory}</p>
+                  <p className="text-[13px] text-gray-300 leading-relaxed line-clamp-3">{memory.memoryContent}</p>
                 </div>
-              </Link>
+              </button>
             ))}
           </div>
         </div>

@@ -62,6 +62,57 @@ public sealed class MemoriesControllerTests
         items.Single().CoverImageUrl.Should().Be("http://minio:9000/test-bucket/covers/test.jpg?signature=abc");
     }
 
+    [Fact]
+    public async Task CreateMemory_ShouldReturnBadRequest_WhenContentEmpty()
+    {
+        await using var db = CreateDbContext();
+        var track = new Track { Id = Guid.NewGuid(), Title = "T", ArtistName = "A", StorageFileKey = "tracks/t.mp3" };
+        db.Tracks.Add(track);
+        await db.SaveChangesAsync();
+
+        var controller = CreateController(db);
+        controller.ControllerContext = TestHelpers.ContextFor(Guid.NewGuid());
+
+        var result = await controller.CreateMemory(track.Id, new CreateMemoryRequestDto { Content = "   " });
+
+        result.Should().BeOfType<BadRequestObjectResult>();
+    }
+
+    [Fact]
+    public async Task CreateMemory_ShouldReturnUnauthorized_WhenClaimMissing()
+    {
+        await using var db = CreateDbContext();
+        var controller = CreateController(db);
+        controller.ControllerContext = TestHelpers.ContextFor(null);
+
+        var result = await controller.CreateMemory(Guid.NewGuid(), new CreateMemoryRequestDto { Content = "Hi" });
+
+        result.Should().BeOfType<UnauthorizedResult>();
+    }
+
+    [Fact]
+    public async Task GetAllMyMemories_ShouldReturnOnlyCallersMemories()
+    {
+        await using var db = CreateDbContext();
+        var me = new User { Id = Guid.NewGuid(), Email = "me@loca.fm", Username = "Me" };
+        var other = new User { Id = Guid.NewGuid(), Email = "o@loca.fm", Username = "Other" };
+        var track = new Track { Id = Guid.NewGuid(), Title = "T", ArtistName = "A", StorageFileKey = "tracks/t.mp3" };
+        db.Users.AddRange(me, other);
+        db.Tracks.Add(track);
+        db.Memories.AddRange(
+            new Memory { TrackId = track.Id, UserId = me.Id, Content = "Mine" },
+            new Memory { TrackId = track.Id, UserId = other.Id, Content = "Theirs" });
+        await db.SaveChangesAsync();
+
+        var controller = CreateController(db);
+        controller.ControllerContext = TestHelpers.ContextFor(me.Id);
+
+        var result = await controller.GetAllMyMemories();
+
+        var items = result.Should().BeOfType<OkObjectResult>().Subject.Value.Should().BeAssignableTo<IReadOnlyList<MemoryCarouselItemDto>>().Subject;
+        items.Should().ContainSingle().Which.MemoryContent.Should().Be("Mine");
+    }
+
     private MemoriesController CreateController(ApplicationDbContext db) => new(db, _mockStorage.Object);
 
     private static ApplicationDbContext CreateDbContext()

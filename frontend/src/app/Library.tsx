@@ -1,4 +1,4 @@
-import { Home as HomeIcon, Search, Library as LibraryIcon, User, Heart, Play } from 'lucide-react';
+import { Home as HomeIcon, Search, Library as LibraryIcon, User, Heart, Play, Upload, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router';
 import { ImageWithFallback } from './components/figma/ImageWithFallback';
 import { useEffect, useState } from 'react';
@@ -103,6 +103,20 @@ export default function Library() {
               {likedTracks.length} пісень{likedCollection ? ` • ${formatCollectionDuration(likedCollection.totalDurationSeconds)}` : ''}
             </p>
           </div>
+        </Link>
+
+        <Link
+          to="/my-tracks"
+          className="w-full rounded-2xl bg-white/5 border border-white/10 p-4 flex items-center gap-4 hover:bg-white/10 transition-colors"
+        >
+          <div className="w-12 h-12 rounded-xl bg-purple-600/20 border border-purple-500/30 flex items-center justify-center">
+            <Upload className="w-5 h-5 text-purple-300" />
+          </div>
+          <div className="flex-1 text-left">
+            <h3 className="text-[15px] font-medium text-white">Мої треки</h3>
+            <p className="text-[12px] text-gray-400">Завантажуй власну музику для слухачів свого міста</p>
+          </div>
+          <ChevronRight className="w-5 h-5 text-gray-500" />
         </Link>
 
         <div>

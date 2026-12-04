@@ -1,6 +1,8 @@
 using FluentAssertions;
 using Loca.API.Controllers;
+using Loca.API.Data;
 using Loca.API.Interfaces;
+using Loca.API.Models;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
@@ -10,12 +12,18 @@ namespace Loca.API.Tests.Controllers;
 public sealed class StorageControllerTests
 {
     private readonly Mock<IStorageService> _mockStorage;
+    private readonly ApplicationDbContext _db;
     private readonly StorageController _controller;
+    private readonly Guid _userId = Guid.NewGuid();
 
     public StorageControllerTests()
     {
         _mockStorage = new Mock<IStorageService>();
-        _controller = new StorageController(_mockStorage.Object);
+        _db = TestHelpers.CreateDbContext();
+        _controller = new StorageController(_mockStorage.Object, _db)
+        {
+            ControllerContext = TestHelpers.ContextFor(_userId),
+        };
     }
 
     [Fact]
@@ -133,6 +141,29 @@ public sealed class StorageControllerTests
             .Returns(Task.CompletedTask);
 
         var result = await _controller.DeleteObject("tracks/to-delete.mp3");
+
+        result.Should().BeOfType<NoContentResult>();
+    }
+
+    [Fact]
+    public async Task DeleteObject_ShouldReturnForbid_WhenTrackOwnedByAnotherUser()
+    {
+        _db.Tracks.Add(new Track { Title = "T", ArtistName = "A", StorageFileKey = "tracks/owned.mp3", OwnerId = Guid.NewGuid() });
+        await _db.SaveChangesAsync();
+
+        var result = await _controller.DeleteObject("tracks/owned.mp3");
+
+        result.Should().BeOfType<ForbidResult>();
+        _mockStorage.Verify(x => x.DeleteObjectAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteObject_ShouldReturnNoContent_WhenCallerOwnsTrack()
+    {
+        _db.Tracks.Add(new Track { Title = "T", ArtistName = "A", StorageFileKey = "tracks/mine.mp3", OwnerId = _userId });
+        await _db.SaveChangesAsync();
+
+        var result = await _controller.DeleteObject("tracks/mine.mp3");
 
         result.Should().BeOfType<NoContentResult>();
     }

@@ -1,29 +1,39 @@
-import { Home as HomeIcon, Search as SearchIcon, Library, User, MapPin, X, Play } from 'lucide-react';
+import { Home as HomeIcon, Search as SearchIcon, Library, User, Play, Loader2 } from 'lucide-react';
 import { Link } from 'react-router';
 import { ImageWithFallback } from './components/figma/ImageWithFallback';
 import { useState, useEffect } from 'react';
 import { getNearbyTracks, type TrackResponseDto } from './services/tracks';
+import { usePlayTrackById } from './hooks/usePlayTrackById';
 
 export default function Search() {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<TrackResponseDto[]>([]);
   const [loading, setLoading] = useState(false);
-
+  const { playTrack, loadingId } = usePlayTrackById();
 
   useEffect(() => {
+    // Ігноруємо відповіді на застарілі запити, щоб не показати результати старого пошуку
+    let cancelled = false;
     const delayDebounceFn = setTimeout(() => {
       if (searchQuery.trim()) {
         setLoading(true);
-        getNearbyTracks(undefined, searchQuery)
-          .then(setSearchResults)
+        getNearbyTracks(undefined, searchQuery.trim())
+          .then((results) => {
+            if (!cancelled) setSearchResults(results);
+          })
           .catch(console.error)
-          .finally(() => setLoading(false));
+          .finally(() => {
+            if (!cancelled) setLoading(false);
+          });
       } else {
         setSearchResults([]);
       }
     }, 500);
 
-    return () => clearTimeout(delayDebounceFn);
+    return () => {
+      cancelled = true;
+      clearTimeout(delayDebounceFn);
+    };
   }, [searchQuery]);
 
   return (
@@ -62,8 +72,10 @@ export default function Search() {
             <h3 className="text-[18px] font-semibold text-white mb-4">Результати пошуку</h3>
             <div className="space-y-3">
               {searchResults.map((track) => (
-                <Link
-                  to={`/now-playing?id=${track.id}`}
+                <button
+                  type="button"
+                  onClick={() => void playTrack(track.id, searchResults)}
+                  disabled={loadingId === track.id}
                   key={track.id}
                   className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 flex items-center gap-4 hover:bg-white/10 transition-all duration-200 group"
                 >
@@ -73,15 +85,19 @@ export default function Search() {
                       alt={track.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
-                    <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Play className="w-6 h-6 text-white fill-white" />
+                    <div className={`absolute inset-0 bg-black/40 flex items-center justify-center transition-opacity ${loadingId === track.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                      {loadingId === track.id ? (
+                        <Loader2 className="w-6 h-6 text-white animate-spin" />
+                      ) : (
+                        <Play className="w-6 h-6 text-white fill-white" />
+                      )}
                     </div>
                   </div>
                   <div className="flex-1 text-left min-w-0">
                     <h4 className="text-[15px] font-medium text-white truncate mb-1">{track.title}</h4>
                     <p className="text-[12px] text-gray-400 truncate">{track.artistName} • {track.locationName}</p>
                   </div>
-                </Link>
+                </button>
               ))}
               {!loading && searchResults.length === 0 && (
                 <p className="text-gray-500 text-[13px] px-4">Нічого не знайдено</p>

@@ -46,8 +46,9 @@ dotnet ef database update --project Loca.API
 ```bash
 cd frontend
 pnpm install
-pnpm dev     # http://localhost:5173
+pnpm dev     # http://localhost:5173 (або `npm start` з кореня чи frontend/)
 pnpm build
+pnpm typecheck   # tsc --noEmit (CI runs it)
 ```
 
 ## Architecture
@@ -62,10 +63,12 @@ backend/
 │   ├── Program.cs              # DI, auth, CORS, Swagger, bucket init
 │   ├── Controllers/            # Thin, sealed; query EF Core directly (no repository layer)
 │   │   ├── AuthController      # POST /api/auth/register, POST /api/auth/login — BCrypt + JWT
-│   │   ├── TracksController    # GET /nearby(?locationName&q), GET /{id}, POST, DELETE /{id}; POST/DELETE /{id}/like [Authorize]
-│   │   ├── AlbumsController    # CRUD /api/albums — GET (list/by-id), POST/PUT/DELETE [Authorize for writes]
-│   │   ├── UsersController     # GET/PUT /api/users/me, PUT /api/users/me/password, GET /api/users/me/liked-tracks [all Authorize]
-│   │   └── StorageController   # Presigned PUT/GET/DELETE URLs [Authorize]
+│   │   ├── TracksController    # GET /nearby, /feed, /liked, /mine, /random, /{id}; POST (sets OwnerId, key must start with tracks/), DELETE /{id} (owner only; removes orphaned MinIO objects + empty album); POST /{id}/like (toggle); POST /sync [Authorize]
+│   │   ├── AlbumsController    # GET /api/albums (grouped by AlbumName), GET /{albumName}/tracks, GET /map-data; POST (creates Album, returns real Id) [Authorize]
+│   │   ├── UsersController     # GET/PUT /api/users/me (email, city, username), PUT /me/location, PUT /me/password (min 8) [all Authorize]
+│   │   ├── PlaylistsController # CRUD /api/playlists + POST/DELETE /{id}/tracks/{trackId} [Authorize]
+│   │   ├── MemoriesController  # /api/tracks/{id}/memories(/random|/mine), /api/memories/carousel, /api/memories/mine
+│   │   └── StorageController   # Presigned PUT/GET URLs (audio + jpeg/png/webp covers); DELETE /{**key} (owner of linked track only) [Authorize]
 │   ├── Services/
 │   │   ├── MinioStorageService # IStorageService — AWSSDK.S3, ForcePathStyle=true
 │   │   └── BucketInitializer   # Auto-creates `loca-audio-files` bucket on startup
@@ -83,7 +86,9 @@ backend/
 
 **Storage upload flow**: client calls `POST /api/storage/upload-url?fileName=&contentType=` → receives presigned PUT URL → uploads directly to MinIO → creates Track record with the returned key. Key format: `tracks/{Guid:N}_{fileName}`.
 
-**Domain**: `Track` → `Album` (required FK, cascade delete). `User` ↔ `Track` many-to-many via `UserLikedTracks` join table (no join entity class, configured in `OnModelCreating`). Like/unlike are separate endpoints (`POST`/`DELETE` on `/{id}/like`) — not a toggle.
+**Domain**: `Track` → `Album` (required FK, cascade delete). `Track.OwnerId` → `User` (nullable, SetNull) — only the owner can delete a track. `User` ↔ `Track` likes via `UserLikedTrack` entity. Like is a toggle (`POST /{id}/like`).
+
+**Startup**: `Program.cs` applies EF migrations automatically and tolerates Postgres/MinIO being down (logs a warning). In Development, on an empty DB seeds local `SeedData/*.mp3` (gitignored — media lives in MinIO, see `SeedData/README.md`) plus test user `listener@loca.fm` / `listener123` (city `Kyiv`).
 
 **CORS**: `FrontendDevServer` policy allows `http://localhost:5173`.
 
@@ -96,10 +101,11 @@ frontend/
 ├── src/
 │   ├── main.tsx                # Entry — mounts AuthProvider + RouterProvider
 │   ├── app/
-│   │   ├── routes.tsx          # All routes; privateRoute wraps ProtectedRoute, publicRoute wraps PublicOnlyRoute
+│   │   ├── routes.tsx          # All routes (pages lazy-loaded); privateRoute wraps ProtectedRoute, publicRoute wraps PublicOnlyRoute; `*` → NotFound
 │   │   ├── context/AuthContext.tsx   # JWT decode, token in localStorage (`loca.authToken`)
 │   │   ├── services/api.ts     # apiRequest<T>(), ApiError class, token helpers
 │   │   ├── services/auth.ts    # login/register API calls
+│   │   ├── services/upload.ts  # presigned upload (XHR progress), audio duration; used by UploadTrack (/upload), MyTracks (/my-tracks)
 │   │   ├── components/ui/      # shadcn/ui components (Radix primitives)
 │   │   └── [Page].tsx          # One file per route/screen
 │   └── styles/theme.css        # CSS variables for design tokens

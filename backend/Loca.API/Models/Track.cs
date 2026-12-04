@@ -19,6 +19,10 @@ public class Track
 
     public string? Legend { get; set; }
 
+    // Користувач, який завантажив трек (null для сід-даних та старих записів)
+    public Guid? OwnerId { get; set; }
+    public User? Owner { get; set; }
+
     public Guid AlbumId { get; set; }
     public Album? Album { get; set; }
 

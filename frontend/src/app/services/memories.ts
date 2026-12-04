@@ -1,4 +1,4 @@
-import { apiRequest, getAuthToken } from './api';
+import { apiRequest } from './api';
 
 export type MemoryResponseDto = {
   id: string;
@@ -32,22 +32,13 @@ export async function createMemory(trackId: string, content: string) {
 }
 
 export async function getRandomMemory(trackId: string): Promise<MemoryResponseDto | null> {
-  const token = getAuthToken();
-  const res = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? '/api'}/api/tracks/${encodeURIComponent(trackId)}/memories/random`, {
-    method: 'GET',
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-  });
+  // 204 No Content -> null
+  return apiRequest<MemoryResponseDto | null>(`/api/tracks/${encodeURIComponent(trackId)}/memories/random`);
+}
 
-  if (res.status === 204) return null;
-  if (!res.ok) {
-    const txt = await res.text();
-    throw new Error(txt || 'Failed to fetch memory');
-  }
-
-  const body = await res.json();
-  return body as MemoryResponseDto;
+/** Усі спогади поточного користувача (найновіші першими). */
+export async function getMyMemories(): Promise<MemoryCarouselItemDto[]> {
+  return apiRequest<MemoryCarouselItemDto[]>('/api/memories/mine');
 }
 
 export async function getMyMemory(trackId: string): Promise<MemoryResponseDto | null> {

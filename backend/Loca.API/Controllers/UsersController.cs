@@ -52,6 +52,7 @@ public sealed class UsersController : ControllerBase
         {
             Id = user.Id,
             Email = user.Email,
+            Username = user.Username,
             City = user.City,
             CreatedAt = user.CreatedAt,
             LikedTracksCount = user.UserLikedTracks.Count,
@@ -82,6 +83,8 @@ public sealed class UsersController : ControllerBase
 
         user.Email = email;
         user.City = string.IsNullOrWhiteSpace(request.City) ? null : request.City.Trim();
+        if (request.Username is not null)
+            user.Username = string.IsNullOrWhiteSpace(request.Username) ? null : request.Username.Trim();
         await _db.SaveChangesAsync(ct);
         return NoContent();
     }
@@ -116,6 +119,7 @@ public sealed class UsersController : ControllerBase
         {
             Id = user.Id,
             Email = user.Email,
+            Username = user.Username,
             City = user.City,
             CreatedAt = user.CreatedAt,
             LikedTracksCount = user.UserLikedTracks.Count,
@@ -134,8 +138,9 @@ public sealed class UsersController : ControllerBase
         if (string.IsNullOrWhiteSpace(request.CurrentPassword) || string.IsNullOrWhiteSpace(request.NewPassword))
             return BadRequest(new { message = "CurrentPassword and NewPassword are required." });
 
-        if (request.NewPassword.Length < 6)
-            return BadRequest(new { message = "New password must be at least 6 characters." });
+        // Має збігатися з [MinLength(8)] у UserLoginRequestDto, інакше користувач не зможе увійти
+        if (request.NewPassword.Length < 8)
+            return BadRequest(new { message = "New password must be at least 8 characters." });
 
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
         if (user is null)
@@ -147,38 +152,6 @@ public sealed class UsersController : ControllerBase
         user.PasswordHash = _passwordHasher.HashPassword(user, request.NewPassword);
         await _db.SaveChangesAsync(ct);
         return NoContent();
-    }
-
-    [HttpGet("me/liked-tracks")]
-    public async Task<ActionResult<IReadOnlyList<TrackResponseDto>>> GetLikedTracks(CancellationToken ct = default)
-    {
-        var userId = GetUserId();
-        if (userId is null)
-            return Unauthorized();
-
-        var tracks = await _db.UserLikedTracks
-            .AsNoTracking()
-            .Where(ult => ult.UserId == userId)
-            .OrderByDescending(ult => ult.Track!.CreatedAt)
-            .Select(ult => ult.Track!)
-            .ToListAsync(ct);
-
-        var dtos = tracks
-            .Select(t => new TrackResponseDto
-            {
-                Id = t.Id,
-                Title = t.Title,
-                ArtistName = t.ArtistName,
-                CoverImageUrl = t.CoverImageUrl,
-                Duration = t.Duration,
-                LocationName = t.LocationName,
-                AlbumId = t.AlbumId,
-                StreamUrl = null,
-                IsLiked = true,
-            })
-            .ToList();
-
-        return Ok(dtos);
     }
 
     private bool VerifyPassword(Loca.API.Models.User user, string password)

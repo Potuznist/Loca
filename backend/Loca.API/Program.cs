@@ -132,6 +132,30 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-await BucketInitializer.EnsureBucketExistsAsync(app.Services);
+// Застосовуємо міграції автоматично, щоб на чистій БД застосунок не падав.
+await using (var migrationScope = app.Services.CreateAsyncScope())
+{
+    var db = migrationScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    var startupLogger = migrationScope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
+    try
+    {
+        if (db.Database.IsRelational())
+            await db.Database.MigrateAsync();
+    }
+    catch (Exception ex)
+    {
+        startupLogger.LogError(ex, "Не вдалося застосувати міграції. Перевірте, чи запущено PostgreSQL (docker compose up -d).");
+    }
+}
+
+// Ініціалізація бакета та сід-даних не повинна валити застосунок, якщо MinIO недоступний.
+try
+{
+    await BucketInitializer.EnsureBucketExistsAsync(app.Services);
+}
+catch (Exception ex)
+{
+    app.Logger.LogWarning(ex, "Не вдалося ініціалізувати сховище MinIO. Перевірте, чи запущено MinIO (docker compose up -d).");
+}
 
 app.Run();

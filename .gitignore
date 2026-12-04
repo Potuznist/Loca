@@ -480,3 +480,7 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Музика й обкладинки для сідингу зберігаються в MinIO, а не в репозиторії
+backend/Loca.API/SeedData/*
+!backend/Loca.API/SeedData/README.md

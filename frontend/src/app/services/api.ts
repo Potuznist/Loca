@@ -2,6 +2,9 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 
 const AUTH_TOKEN_KEY = 'loca.authToken';
 
+/** Подія, яку слухає AuthContext: токен недійсний або прострочений (сервер повернув 401). */
+export const AUTH_EXPIRED_EVENT = 'loca:auth-expired';
+
 export type ApiValidationErrors = Record<string, string[]>;
 
 export type ApiErrorDetails = {
@@ -108,12 +111,18 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
       },
     });
   } catch {
-    throw new Error(`Unable to reach the API at ${API_BASE_URL}. Make sure the backend is running on port 5115 or set VITE_API_BASE_URL correctly.`);
+    throw new Error('Не вдалося з’єднатися з сервером. Перевірте підключення до інтернету або чи запущено бекенд.');
   }
 
   const body = await readResponseBody(response);
 
   if (!response.ok) {
+    // Токен відхилено сервером (прострочений або БД скинуто) — виходимо з акаунта
+    if (response.status === 401 && token) {
+      clearAuthToken();
+      window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+    }
+
     throw new ApiError(response.status, {
       message: resolveErrorMessage(body),
       errors: extractValidationErrors(body),

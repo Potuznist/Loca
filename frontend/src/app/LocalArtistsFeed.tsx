@@ -24,6 +24,8 @@ export default function LocalArtistsFeed() {
   const [locationStatus, setLocationStatus] = useState<'idle' | 'requesting' | 'denied' | 'unsupported' | 'resolved'>('idle');
   const [activeIndex, setActiveIndex] = useState(0);
   const [isMuted, setIsMuted] = useState(true);
+  const isMutedRef = useRef(isMuted);
+  isMutedRef.current = isMuted;
   const [isPlaying, setIsPlaying] = useState(false);
   const [showCityPicker, setShowCityPicker] = useState(false);
 
@@ -170,15 +172,32 @@ export default function LocalArtistsFeed() {
 
   const activeTrack = feed.tracks[activeIndex] ?? null;
 
+  // Перемикання звуку не повинно перезапускати трек — окремий ефект лише для muted
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.muted = isMuted;
+    }
+  }, [isMuted]);
+
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio || !activeTrack) return;
 
-    const newSrc = activeTrack.streamUrl ?? '';
+    const newSrc = activeTrack.streamUrl;
+    if (!newSrc) {
+      // Не встановлюємо src="" — це спричиняє помилку завантаження
+      audio.pause();
+      setIsPlaying(false);
+      return;
+    }
+
+    // Глобальний програвач не повинен грати одночасно зі стрічкою
+    useAudioStore.getState().pause();
+
     if (audio.src !== newSrc) {
       audio.src = newSrc;
     }
-    audio.muted = isMuted;
+    audio.muted = isMutedRef.current;
     audio.currentTime = 0;
     audio
       .play()
@@ -193,7 +212,7 @@ export default function LocalArtistsFeed() {
     return () => {
       audio.pause();
     };
-  }, [activeTrack, isMuted]);
+  }, [activeTrack]);
 
   const handleTogglePlay = () => {
     const audio = audioRef.current;

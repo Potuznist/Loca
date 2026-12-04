@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useInRouterContext, useLocation } from 'react-router';
 import { Pause, Play, SkipBack, SkipForward, Shuffle, Repeat, Volume2, ChevronsDown, Heart, Cloud, Plus, Check, ListMusic, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -160,7 +160,7 @@ export default function NowPlaying() {
     if (!newPlaylistName.trim()) return;
     try {
       setLoadingPlaylists(true);
-      const created = await import('./services/playlists').then((m) => m.createPlaylist(newPlaylistName.trim()));
+      await import('./services/playlists').then((m) => m.createPlaylist(newPlaylistName.trim()));
       setNewPlaylistName('');
       // reload playlists including contains flag for current track
       await loadUserPlaylists(currentTrack?.id);
@@ -193,7 +193,7 @@ export default function NowPlaying() {
     if (!currentTrack?.id || !memoryDraft.trim() || myMemoryExists || submitting) return;
     setSubmitting(true);
     try {
-      const created = await createMemory(currentTrack.id, memoryDraft.trim());
+      await createMemory(currentTrack.id, memoryDraft.trim());
       setMemoryDraft('');
       setShowMemoryInput(false);
       setMyMemoryExists(true);

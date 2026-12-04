@@ -63,43 +63,34 @@ namespace Loca.API.Controllers
                 .OrderByDescending(p => p.CreatedAt)
                 .ToListAsync(ct);
 
+            var playlistIds = playlists.Select(p => p.Id).ToList();
+
+            // Один запит на всі зв'язки плейлист-трек замість кількох запитів на кожен плейлист
+            var links = await _db.PlaylistTracks
+                .AsNoTracking()
+                .Where(pt => playlistIds.Contains(pt.PlaylistId))
+                .OrderBy(pt => pt.AddedAt)
+                .Select(pt => new { pt.PlaylistId, pt.TrackId, CoverKey = pt.Track!.CoverImageUrl })
+                .ToListAsync(ct);
+
+            var linksByPlaylist = links.ToLookup(l => l.PlaylistId);
+
             var result = new List<PlaylistResponseDto>();
             foreach (var p in playlists)
             {
-                // Load first four cover image keys ordered by AddedAt
-                var coverKeys = await _db.PlaylistTracks
-                    .AsNoTracking()
-                    .Where(pt => pt.PlaylistId == p.Id && pt.Track != null)
-                    .OrderBy(pt => pt.AddedAt)
-                    .Select(pt => pt.Track!.CoverImageUrl)
-                    .Where(url => !string.IsNullOrWhiteSpace(url))
+                var playlistLinks = linksByPlaylist[p.Id].ToList();
+                var coverKeys = playlistLinks
+                    .Select(l => l.CoverKey)
+                    .Where(key => !string.IsNullOrWhiteSpace(key))
                     .Take(4)
-                    .ToListAsync(ct);
-
-                // Generate presigned URLs for covers
-                var covers = new List<string>();
-                foreach (var key in coverKeys)
-                {
-                    if (!string.IsNullOrWhiteSpace(key))
-                    {
-                        try
-                        {
-                            var presignedUrl = await _storageService.GenerateDownloadUrlAsync(key, ct);
-                            covers.Add(presignedUrl);
-                        }
-                        catch
-                        {
-                            // If presigned URL generation fails, skip this cover
-                        }
-                    }
-                }
+                    .Cast<string>();
 
                 var dto = MapToDto(p);
-                dto.CoverImageUrls = covers;
-                dto.TrackCount = await _db.PlaylistTracks.CountAsync(pt => pt.PlaylistId == p.Id, ct);
+                dto.CoverImageUrls = await PresignAllAsync(coverKeys, ct);
+                dto.TrackCount = playlistLinks.Count;
                 if (trackId.HasValue)
                 {
-                    dto.ContainsTrack = await _db.PlaylistTracks.AnyAsync(pt => pt.PlaylistId == p.Id && pt.TrackId == trackId.Value, ct);
+                    dto.ContainsTrack = playlistLinks.Any(l => l.TrackId == trackId.Value);
                 }
                 result.Add(dto);
             }
@@ -125,69 +116,49 @@ namespace Loca.API.Controllers
 
             var tracks = await _db.PlaylistTracks
                 .AsNoTracking()
-                .Where(pt => pt.PlaylistId == playlistId)
+                .Where(pt => pt.PlaylistId == playlistId && pt.Track != null)
                 .OrderBy(pt => pt.AddedAt)
-                .Select(pt => new { pt.Track!.Id, pt.Track.Title, pt.Track.ArtistName, pt.Track.Duration, pt.Track.CoverImageUrl })
+                .Select(pt => pt.Track!)
                 .ToListAsync(ct);
 
-            var trackDtos = new List<TrackDto>();
+            var trackIds = tracks.Select(t => t.Id).ToList();
+            var likedIds = await _db.UserLikedTracks
+                .AsNoTracking()
+                .Where(x => x.UserId == userId && trackIds.Contains(x.TrackId))
+                .Select(x => x.TrackId)
+                .ToHashSetAsync(ct);
+
+            var trackDtos = new List<TrackDto>(tracks.Count);
             foreach (var track in tracks)
             {
-                var coverUrl = track.CoverImageUrl;
-                if (!string.IsNullOrWhiteSpace(coverUrl))
-                {
-                    try
-                    {
-                        coverUrl = await _storageService.GenerateDownloadUrlAsync(coverUrl, ct);
-                    }
-                    catch
-                    {
-                        // If presigned URL generation fails, use empty string
-                        coverUrl = "";
-                    }
-                }
-
                 trackDtos.Add(new TrackDto
                 {
                     Id = track.Id,
                     Title = track.Title,
                     ArtistName = track.ArtistName,
                     Duration = track.Duration,
-                    CoverImageUrl = coverUrl ?? "",
+                    CoverImageUrl = await TryPresignAsync(track.CoverImageUrl, ct) ?? string.Empty,
+                    // Без StreamUrl програвач відтворював попередній трек
+                    StreamUrl = await TryPresignAsync(track.StorageFileKey, ct),
+                    LocationName = track.LocationName,
+                    AlbumId = track.AlbumId,
+                    IsLiked = likedIds.Contains(track.Id),
+                    Legend = track.Legend,
                 });
             }
 
-            var coverKeys = await _db.PlaylistTracks
-                .AsNoTracking()
-                .Where(pt => pt.PlaylistId == playlistId && pt.Track != null && !string.IsNullOrWhiteSpace(pt.Track.CoverImageUrl))
-                .OrderBy(pt => pt.AddedAt)
-                .Select(pt => pt.Track!.CoverImageUrl!)
+            var coverKeys = tracks
+                .Select(t => t.CoverImageUrl)
+                .Where(key => !string.IsNullOrWhiteSpace(key))
                 .Take(4)
-                .ToListAsync(ct);
-
-            var covers = new List<string>();
-            foreach (var key in coverKeys)
-            {
-                if (!string.IsNullOrWhiteSpace(key))
-                {
-                    try
-                    {
-                        var presignedUrl = await _storageService.GenerateDownloadUrlAsync(key, ct);
-                        covers.Add(presignedUrl);
-                    }
-                    catch
-                    {
-                        // If presigned URL generation fails, skip this cover
-                    }
-                }
-            }
+                .Cast<string>();
 
             var dto = new PlaylistDetailResponseDto
             {
                 Id = playlist.Id,
                 Name = playlist.Name,
                 CreatedAt = playlist.CreatedAt,
-                CoverImageUrls = covers,
+                CoverImageUrls = await PresignAllAsync(coverKeys, ct),
                 TrackCount = trackDtos.Count,
                 Tracks = trackDtos,
             };
@@ -195,6 +166,49 @@ namespace Loca.API.Controllers
             return Ok(dto);
         }
 
+        [Authorize]
+        [HttpDelete("{playlistId:guid}")]
+        public async Task<IActionResult> Delete(Guid playlistId, CancellationToken ct = default)
+        {
+            var userIdValue = User.FindFirst("userId")?.Value;
+            if (!Guid.TryParse(userIdValue, out var userId))
+                return Unauthorized();
+
+            var playlist = await _db.Playlists.FindAsync(new object[] { playlistId }, ct);
+            if (playlist is null || playlist.UserId != userId)
+                return NotFound();
+
+            _db.Playlists.Remove(playlist);
+            await _db.SaveChangesAsync(ct);
+            return NoContent();
+        }
+
+        private async Task<string?> TryPresignAsync(string? key, CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+                return null;
+
+            try
+            {
+                return await _storageService.GenerateDownloadUrlAsync(key, ct);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private async Task<List<string>> PresignAllAsync(IEnumerable<string> keys, CancellationToken ct)
+        {
+            var urls = new List<string>();
+            foreach (var key in keys)
+            {
+                var url = await TryPresignAsync(key, ct);
+                if (url is not null)
+                    urls.Add(url);
+            }
+            return urls;
+        }
 
         [Authorize]
         [HttpPost("{playlistId:guid}/tracks/{trackId:guid}")]

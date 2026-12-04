@@ -1,7 +1,9 @@
+using Loca.API.Data;
 using Loca.API.DTOs;
 using Loca.API.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace Loca.API.Controllers;
 
@@ -11,10 +13,12 @@ namespace Loca.API.Controllers;
 public sealed class StorageController : ControllerBase
 {
     private readonly IStorageService _storageService;
+    private readonly ApplicationDbContext _db;
 
-    public StorageController(IStorageService storageService)
+    public StorageController(IStorageService storageService, ApplicationDbContext db)
     {
         _storageService = storageService;
+        _db = db;
     }
 
     [HttpPost("upload-url")]
@@ -38,6 +42,8 @@ public sealed class StorageController : ControllerBase
             "audio/mpeg", "audio/wav", "audio/x-wav",
             "audio/x-m4a", "audio/mp4", "audio/aac",
             "audio/flac", "audio/ogg", "audio/webm",
+            // Обкладинки треків
+            "image/jpeg", "image/png", "image/webp",
         };
 
         if (!allowedTypes.Contains(contentType, StringComparer.OrdinalIgnoreCase))
@@ -48,12 +54,13 @@ public sealed class StorageController : ControllerBase
         var uploadUrl = await _storageService.GenerateUploadUrlAsync(fileName, contentType, ct);
         var uri = new Uri(uploadUrl);
         var pathSegments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        var key = pathSegments.Length switch
+        // AbsolutePath екранований (кирилиця, пробіли) — повертаємо справжній ключ об'єкта
+        var key = Uri.UnescapeDataString(pathSegments.Length switch
         {
             0 => string.Empty,
             1 => pathSegments[0],
             _ => string.Join('/', pathSegments[1..]),
-        };
+        });
 
         return Ok(new UploadUrlResponseDto
         {
@@ -100,20 +107,34 @@ public sealed class StorageController : ControllerBase
         }
 
         var (stream, contentType, contentLength) = await _storageService.GetObjectStreamAsync(key, ct);
-        var result = File(stream, contentType ?? "audio/mpeg", enableRangeProcessing: true);
-        if (contentLength.HasValue)
-        {
-            Response.ContentLength = contentLength.Value;
-        }
-
-        return result;
+        // Довжину відповіді виставляє сам FileStreamResult — не задаємо її вручну
+        _ = contentLength;
+        return File(stream, contentType ?? "audio/mpeg", enableRangeProcessing: stream.CanSeek);
     }
 
-    [HttpDelete("{key}")]
+    // {**key} дозволяє ключі зі слешами, наприклад tracks/abc_song.mp3
+    [HttpDelete("{**key}")]
     public async Task<IActionResult> DeleteObject(
         [FromRoute] string key,
         CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(key))
+            return BadRequest(new { message = "key is required." });
+
+        if (!Guid.TryParse(User.FindFirst("userId")?.Value, out var userId))
+            return Unauthorized();
+
+        key = Uri.UnescapeDataString(key);
+
+        // Об'єкт, прив'язаний до треку, може видалити лише власник треку
+        var linkedTrack = await _db.Tracks.AsNoTracking()
+            .Where(t => t.StorageFileKey == key || t.CoverImageUrl == key)
+            .Select(t => new { t.OwnerId })
+            .FirstOrDefaultAsync(ct);
+
+        if (linkedTrack is not null && linkedTrack.OwnerId != userId)
+            return Forbid();
+
         await _storageService.DeleteObjectAsync(key, ct);
         return NoContent();
     }

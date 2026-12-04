@@ -1,4 +1,4 @@
-import { ChevronLeft, Play, Shuffle, MapPin, MoreHorizontal, Sparkles, Music } from 'lucide-react';
+import { ChevronLeft, Play, Shuffle, MapPin, MoreHorizontal, Sparkles } from 'lucide-react';
 import { Link } from 'react-router';
 import { ImageWithFallback } from './components/figma/ImageWithFallback';
 import { useState } from 'react';
