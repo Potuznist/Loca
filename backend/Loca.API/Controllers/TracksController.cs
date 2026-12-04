@@ -18,12 +18,28 @@ public sealed class TracksController : ControllerBase
     private const string SyncAlbumTitle = "Synced Tracks";
     private const string SyncAlbumArtist = "Loca Import";
     private const string SyncLocationName = "Synced";
+    private const long DefaultMaxAudioBytes = 50L * 1024 * 1024;
+    private const long DefaultMaxImageBytes = 5L * 1024 * 1024;
 
-    public TracksController(ApplicationDbContext db, IStorageService storageService)
+    private readonly IWebHostEnvironment _env;
+    private readonly long _maxAudioBytes;
+    private readonly long _maxImageBytes;
+
+    public TracksController(
+        ApplicationDbContext db,
+        IStorageService storageService,
+        IWebHostEnvironment env,
+        IConfiguration configuration)
     {
         _db = db;
         _storageService = storageService;
+        _env = env;
+        _maxAudioBytes = ReadLimit(configuration, "MinIO:MaxAudioBytes", DefaultMaxAudioBytes);
+        _maxImageBytes = ReadLimit(configuration, "MinIO:MaxImageBytes", DefaultMaxImageBytes);
     }
+
+    private static long ReadLimit(IConfiguration configuration, string key, long fallback) =>
+        long.TryParse(configuration[key], out var value) && value > 0 ? value : fallback;
 
     [HttpGet("nearby")]
     public async Task<ActionResult<IReadOnlyList<TrackResponseDto>>> GetNearby(
@@ -264,6 +280,18 @@ public sealed class TracksController : ControllerBase
         if (album is null)
             return BadRequest(new { message = "Album not found." });
 
+        // Presigned PUT не обмежує розмір — перевіряємо вже завантажений файл
+        var audioError = await ValidateUploadedSizeAsync(request.StorageFileKey, _maxAudioBytes, "Audio file", ct);
+        if (audioError is not null)
+            return BadRequest(new { message = audioError });
+
+        if (!string.IsNullOrWhiteSpace(request.CoverImageUrl))
+        {
+            var coverError = await ValidateUploadedSizeAsync(request.CoverImageUrl, _maxImageBytes, "Cover image", ct);
+            if (coverError is not null)
+                return BadRequest(new { message = coverError });
+        }
+
         var track = new Track
         {
             Title = request.Title.Trim(),
@@ -288,6 +316,10 @@ public sealed class TracksController : ControllerBase
     [HttpPost("sync")]
     public async Task<ActionResult<TrackSyncResponseDto>> SyncFromStorage(CancellationToken ct = default)
     {
+        // Службовий імпорт усього бакета — лише для локальної розробки
+        if (!_env.IsDevelopment())
+            return NotFound();
+
         var objectKeys = await _storageService.ListObjectKeysAsync(ct);
         var audioKeys = objectKeys
             .Where(IsMp3File)
@@ -373,7 +405,8 @@ public sealed class TracksController : ControllerBase
                 LocationName = SyncLocationName,
                 AlbumId = syncAlbum.Id,
                 AlbumName = ResolveAlbumName(metadata.Album, artistName, coverImageKey),
-                OwnerId = GetRequestingUserId(),
+                // Імпортовані треки нікому не належать, щоб імпорт не давав права їх видаляти
+                OwnerId = null,
             };
 
             _db.Tracks.Add(track);
@@ -445,6 +478,21 @@ public sealed class TracksController : ControllerBase
             await TryDeleteOrphanObjectAsync(albumCoverKey, ct);
 
         return NoContent();
+    }
+
+    // Повертає текст помилки, якщо файл не завантажено або він завеликий; завеликий файл видаляє
+    private async Task<string?> ValidateUploadedSizeAsync(string key, long maxBytes, string label, CancellationToken ct)
+    {
+        var size = await _storageService.GetObjectSizeAsync(key, ct);
+        if (size is null)
+            return $"{label} was not uploaded.";
+
+        if (size.Value <= maxBytes)
+            return null;
+
+        // Не видаляємо файл, якщо на нього вже посилається інший запис
+        await TryDeleteOrphanObjectAsync(key, ct);
+        return $"{label} exceeds the maximum size of {maxBytes / (1024 * 1024)} MB.";
     }
 
     private async Task TryDeleteOrphanObjectAsync(string? key, CancellationToken ct)

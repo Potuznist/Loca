@@ -79,6 +79,15 @@ public sealed class StorageController : ControllerBase
             return BadRequest(new { message = "key is required." });
         }
 
+        // Посилання видаємо лише на файли, що належать каталогу (треки й обкладинки), а не на довільні об'єкти бакета
+        var isCatalogObject =
+            await _db.Tracks.AsNoTracking().AnyAsync(t => t.StorageFileKey == key || t.CoverImageUrl == key, ct) ||
+            await _db.Albums.AsNoTracking().AnyAsync(a => a.CoverImageUrl == key, ct);
+        if (!isCatalogObject)
+        {
+            return NotFound(new { message = "Object not found." });
+        }
+
         var exists = await _storageService.ObjectExistsAsync(key, ct);
         if (!exists)
         {
@@ -87,29 +96,6 @@ public sealed class StorageController : ControllerBase
 
         var downloadUrl = await _storageService.GenerateDownloadUrlAsync(key, ct);
         return Ok(new DownloadUrlResponseDto { DownloadUrl = downloadUrl });
-    }
-
-    [AllowAnonymous]
-    [HttpGet("stream")]
-    public async Task<IActionResult> Stream(
-        [FromQuery] string key,
-        CancellationToken ct = default)
-    {
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            return BadRequest(new { message = "key is required." });
-        }
-
-        var exists = await _storageService.ObjectExistsAsync(key, ct);
-        if (!exists)
-        {
-            return NotFound(new { message = "Object not found." });
-        }
-
-        var (stream, contentType, contentLength) = await _storageService.GetObjectStreamAsync(key, ct);
-        // Довжину відповіді виставляє сам FileStreamResult — не задаємо її вручну
-        _ = contentLength;
-        return File(stream, contentType ?? "audio/mpeg", enableRangeProcessing: stream.CanSeek);
     }
 
     // {**key} дозволяє ключі зі слешами, наприклад tracks/abc_song.mp3
@@ -126,14 +112,28 @@ public sealed class StorageController : ControllerBase
 
         key = Uri.UnescapeDataString(key);
 
-        // Об'єкт, прив'язаний до треку, може видалити лише власник треку
-        var linkedTrack = await _db.Tracks.AsNoTracking()
-            .Where(t => t.StorageFileKey == key || t.CoverImageUrl == key)
-            .Select(t => new { t.OwnerId })
-            .FirstOrDefaultAsync(ct);
+        // Видаляти можна лише файли, завантажені користувачами через upload-url
+        if (!key.StartsWith("tracks/", StringComparison.Ordinal) || key.Contains("..", StringComparison.Ordinal))
+            return BadRequest(new { message = "key is invalid." });
 
-        if (linkedTrack is not null && linkedTrack.OwnerId != userId)
+        // Об'єкт, прив'язаний до треку, може видалити лише власник треку
+        var linkedToForeignTrack = await _db.Tracks.AsNoTracking()
+            .AnyAsync(t => (t.StorageFileKey == key || t.CoverImageUrl == key) && t.OwnerId != userId, ct);
+        if (linkedToForeignTrack)
             return Forbid();
+
+        // Обкладинку альбому може видалити лише той, кому належать усі треки альбому
+        var albumIds = await _db.Albums.AsNoTracking()
+            .Where(a => a.CoverImageUrl == key)
+            .Select(a => a.Id)
+            .ToListAsync(ct);
+        foreach (var albumId in albumIds)
+        {
+            var hasTracks = await _db.Tracks.AsNoTracking().AnyAsync(t => t.AlbumId == albumId, ct);
+            var hasForeignTracks = await _db.Tracks.AsNoTracking().AnyAsync(t => t.AlbumId == albumId && t.OwnerId != userId, ct);
+            if (!hasTracks || hasForeignTracks)
+                return Forbid();
+        }
 
         await _storageService.DeleteObjectAsync(key, ct);
         return NoContent();

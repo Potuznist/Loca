@@ -65,7 +65,7 @@ backend/
 
 - **AuthController** uses `BCrypt.Net` for password hashing and generates JWT tokens directly
 - JWT claims: `sub` (userId), `userId` (string), `username`, `jti`, `iat`
-- Config section: `JwtSettings` (falls back to `Jwt` section)
+- Config section: `Jwt` (single source; placeholder secret rejected outside Development)
 - Default issuer: `LocaAPI`, audience: `LocaAPIUsers`
 - **Do not** use `ClaimTypes.NameIdentifier` to read userId — use `"userId"` claim instead
 

@@ -63,12 +63,12 @@ backend/
 │   ├── Program.cs              # DI, auth, CORS, Swagger, bucket init
 │   ├── Controllers/            # Thin, sealed; query EF Core directly (no repository layer)
 │   │   ├── AuthController      # POST /api/auth/register, POST /api/auth/login — BCrypt + JWT
-│   │   ├── TracksController    # GET /nearby, /feed, /liked, /mine, /random, /{id}; POST (sets OwnerId, key must start with tracks/), DELETE /{id} (owner only; removes orphaned MinIO objects + empty album); POST /{id}/like (toggle); POST /sync [Authorize]
+│   │   ├── TracksController    # GET /nearby, /feed, /liked, /mine, /random, /{id}; POST (sets OwnerId, key must start with tracks/), DELETE /{id} (owner only; removes orphaned MinIO objects + empty album); POST /{id}/like (toggle); POST /sync [Authorize, Development only]
 │   │   ├── AlbumsController    # GET /api/albums (grouped by AlbumName), GET /{albumName}/tracks, GET /map-data; POST (creates Album, returns real Id) [Authorize]
 │   │   ├── UsersController     # GET/PUT /api/users/me (email, city, username), PUT /me/location, PUT /me/password (min 8) [all Authorize]
 │   │   ├── PlaylistsController # CRUD /api/playlists + POST/DELETE /{id}/tracks/{trackId} [Authorize]
 │   │   ├── MemoriesController  # /api/tracks/{id}/memories(/random|/mine), /api/memories/carousel, /api/memories/mine
-│   │   └── StorageController   # Presigned PUT/GET URLs (audio + jpeg/png/webp covers); DELETE /{**key} (owner of linked track only) [Authorize]
+│   │   └── StorageController   # Presigned PUT URLs (audio + jpeg/png/webp covers); GET download-url only for keys referenced by tracks/albums; DELETE /{**key} (`tracks/` keys only, owner of linked track/album) [Authorize]
 │   ├── Services/
 │   │   ├── MinioStorageService # IStorageService — AWSSDK.S3, ForcePathStyle=true
 │   │   └── BucketInitializer   # Auto-creates `loca-audio-files` bucket on startup
@@ -82,7 +82,7 @@ backend/
     └── Services/
 ```
 
-**Auth**: JWT config reads `JwtSettings` section first, falls back to `Jwt` section. Claims: `sub` (userId), `userId` (string), `username`. Read userId via `"userId"` claim — not `ClaimTypes.NameIdentifier`.
+**Auth**: JWT config lives only in the `Jwt` section (read by both `Program.cs` and `TokenService`); outside Development the app refuses to start with the placeholder or a <32-byte `Jwt:SecretKey`. `/api/auth/*` is rate-limited (10 req/min per IP, policy `auth`). Claims: `sub` (userId), `userId` (string), `username`. Read userId via `"userId"` claim — not `ClaimTypes.NameIdentifier`.
 
 **Storage upload flow**: client calls `POST /api/storage/upload-url?fileName=&contentType=` → receives presigned PUT URL → uploads directly to MinIO → creates Track record with the returned key. Key format: `tracks/{Guid:N}_{fileName}`.
 

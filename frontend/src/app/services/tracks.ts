@@ -19,10 +19,6 @@ export type CreateTrackRequestDto = {
   legend?: string;
 };
 
-export interface DownloadUrlResponse {
-  downloadUrl: string;
-}
-
 export async function getTrackById(id: string) {
   return apiRequest<TrackResponseDto>(`/api/tracks/${id}`);
 }
@@ -61,12 +57,6 @@ export async function getFeaturedLegends() {
 
 export async function getRandomTrack() {
   return apiRequest<TrackResponseDto>('/api/tracks/random');
-}
-
-export async function getStreamUrl(key: string) {
-  return apiRequest<DownloadUrlResponse>(`/api/storage/download-url?key=${encodeURIComponent(key)}`, {
-    method: 'GET',
-  });
 }
 
 export async function createTrack(payload: CreateTrackRequestDto) {
