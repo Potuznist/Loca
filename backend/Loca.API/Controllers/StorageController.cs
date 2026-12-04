@@ -1,4 +1,5 @@
 using Loca.API.Data;
+using Loca.API.Extensions;
 using Loca.API.DTOs;
 using Loca.API.Interfaces;
 using Loca.API.Services;
@@ -108,7 +109,7 @@ public sealed class StorageController : ControllerBase
         if (string.IsNullOrWhiteSpace(key))
             return BadRequest(new { message = "key is required." });
 
-        if (!Guid.TryParse(User.FindFirst("userId")?.Value, out var userId))
+        if (User.GetUserId() is not { } userId)
             return Unauthorized();
 
         key = Uri.UnescapeDataString(key);

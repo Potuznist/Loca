@@ -1,4 +1,5 @@
 using Loca.API.Data;
+using Loca.API.Extensions;
 using Loca.API.DTOs;
 using Loca.API.Models;
 using Loca.API.Interfaces;
@@ -25,8 +26,7 @@ namespace Loca.API.Controllers
         [HttpPost]
         public async Task<ActionResult<PlaylistResponseDto>> Create([FromBody] CreatePlaylistRequestDto req, CancellationToken ct = default)
         {
-            var userIdValue = User.FindFirst("userId")?.Value;
-            if (!Guid.TryParse(userIdValue, out var userId))
+            if (User.GetUserId() is not { } userId)
                 return Unauthorized();
 
             var userExists = await _db.Users.AnyAsync(u => u.Id == userId, ct);
@@ -53,8 +53,7 @@ namespace Loca.API.Controllers
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<PlaylistResponseDto>>> GetAllForUser([FromQuery] Guid? trackId, CancellationToken ct = default)
         {
-            var userIdValue = User.FindFirst("userId")?.Value;
-            if (!Guid.TryParse(userIdValue, out var userId))
+            if (User.GetUserId() is not { } userId)
                 return Unauthorized();
 
             var playlists = await _db.Playlists
@@ -102,8 +101,7 @@ namespace Loca.API.Controllers
         [HttpGet("{playlistId:guid}")]
         public async Task<ActionResult<PlaylistDetailResponseDto>> GetById(Guid playlistId, CancellationToken ct = default)
         {
-            var userIdValue = User.FindFirst("userId")?.Value;
-            if (!Guid.TryParse(userIdValue, out var userId))
+            if (User.GetUserId() is not { } userId)
                 return Unauthorized();
 
             var playlist = await _db.Playlists
@@ -170,8 +168,7 @@ namespace Loca.API.Controllers
         [HttpDelete("{playlistId:guid}")]
         public async Task<IActionResult> Delete(Guid playlistId, CancellationToken ct = default)
         {
-            var userIdValue = User.FindFirst("userId")?.Value;
-            if (!Guid.TryParse(userIdValue, out var userId))
+            if (User.GetUserId() is not { } userId)
                 return Unauthorized();
 
             var playlist = await _db.Playlists.FindAsync(new object[] { playlistId }, ct);
@@ -214,8 +211,7 @@ namespace Loca.API.Controllers
         [HttpPost("{playlistId:guid}/tracks/{trackId:guid}")]
         public async Task<IActionResult> AddTrack(Guid playlistId, Guid trackId, CancellationToken ct = default)
         {
-            var userIdValue = User.FindFirst("userId")?.Value;
-            if (!Guid.TryParse(userIdValue, out var userId))
+            if (User.GetUserId() is not { } userId)
                 return Unauthorized();
 
             var playlist = await _db.Playlists.FindAsync(new object[] { playlistId }, ct);
@@ -245,8 +241,7 @@ namespace Loca.API.Controllers
         [HttpDelete("{playlistId:guid}/tracks/{trackId:guid}")]
         public async Task<IActionResult> RemoveTrack(Guid playlistId, Guid trackId, CancellationToken ct = default)
         {
-            var userIdValue = User.FindFirst("userId")?.Value;
-            if (!Guid.TryParse(userIdValue, out var userId))
+            if (User.GetUserId() is not { } userId)
                 return Unauthorized();
 
             var playlist = await _db.Playlists.FindAsync(new object[] { playlistId }, ct);

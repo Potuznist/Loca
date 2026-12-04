@@ -1,4 +1,5 @@
 using Loca.API.Data;
+using Loca.API.Extensions;
 using Loca.API.DTOs;
 using Loca.API.Interfaces;
 using Loca.API.Models;
@@ -156,8 +157,7 @@ public sealed class AlbumsController : ControllerBase
 
         HashSet<Guid>? likedIds = null;
         // HttpContext може бути null (наприклад, у юніт-тестах без ControllerContext)
-        var userIdValue = HttpContext?.User?.FindFirst("userId")?.Value;
-        if (Guid.TryParse(userIdValue, out var uid))
+        if (User.GetUserId() is { } uid)
         {
             likedIds = await _db.UserLikedTracks.AsNoTracking()
                 .Where(x => x.UserId == uid)

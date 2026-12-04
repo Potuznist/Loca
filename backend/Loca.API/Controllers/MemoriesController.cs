@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Loca.API.Data;
+using Loca.API.Extensions;
 using Loca.API.DTOs;
 using Loca.API.Interfaces;
 using Loca.API.Models;
@@ -25,8 +26,7 @@ public class MemoriesController : ControllerBase
     [Authorize]
     public async Task<IActionResult> CreateMemory([FromRoute] Guid trackId, [FromBody] CreateMemoryRequestDto req)
     {
-        var userIdClaim = HttpContext.User.FindFirst("userId")?.Value;
-        if (string.IsNullOrEmpty(userIdClaim) || !Guid.TryParse(userIdClaim, out var userId))
+        if (User.GetUserId() is not { } userId)
         {
             return Unauthorized();
         }
@@ -111,8 +111,7 @@ public class MemoriesController : ControllerBase
     [Authorize]
     public async Task<IActionResult> GetMyMemoryForTrack([FromRoute] Guid trackId)
     {
-        var userIdClaim = HttpContext.User.FindFirst("userId")?.Value;
-        if (string.IsNullOrEmpty(userIdClaim) || !Guid.TryParse(userIdClaim, out var userId))
+        if (User.GetUserId() is not { } userId)
         {
             return Unauthorized();
         }
@@ -188,8 +187,7 @@ public class MemoriesController : ControllerBase
     [Authorize]
     public async Task<IActionResult> GetAllMyMemories(CancellationToken ct = default)
     {
-        var userIdClaim = HttpContext.User.FindFirst("userId")?.Value;
-        if (string.IsNullOrEmpty(userIdClaim) || !Guid.TryParse(userIdClaim, out var userId))
+        if (User.GetUserId() is not { } userId)
         {
             return Unauthorized();
         }

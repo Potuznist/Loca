@@ -1,4 +1,5 @@
 using Loca.API.Data;
+using Loca.API.Extensions;
 using Loca.API.DTOs;
 using Loca.API.Interfaces;
 using Loca.API.Models;
@@ -6,7 +7,6 @@ using Loca.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using TagLib;
 
 namespace Loca.API.Controllers;
 
@@ -16,13 +16,11 @@ public sealed class TracksController : ControllerBase
 {
     private readonly ApplicationDbContext _db;
     private readonly IStorageService _storageService;
-    private const string SyncAlbumTitle = "Synced Tracks";
-    private const string SyncAlbumArtist = "Loca Import";
-    private const string SyncLocationName = "Synced";
     private const long DefaultMaxAudioBytes = 50L * 1024 * 1024;
     private const long DefaultMaxImageBytes = 5L * 1024 * 1024;
 
     private readonly IWebHostEnvironment _env;
+    private readonly ITrackSyncService _syncService;
     private readonly long _maxAudioBytes;
     private readonly long _maxImageBytes;
 
@@ -30,11 +28,13 @@ public sealed class TracksController : ControllerBase
         ApplicationDbContext db,
         IStorageService storageService,
         IWebHostEnvironment env,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        ITrackSyncService syncService)
     {
         _db = db;
         _storageService = storageService;
         _env = env;
+        _syncService = syncService;
         _maxAudioBytes = ReadLimit(configuration, "MinIO:MaxAudioBytes", DefaultMaxAudioBytes);
         _maxImageBytes = ReadLimit(configuration, "MinIO:MaxImageBytes", DefaultMaxImageBytes);
     }
@@ -69,7 +69,7 @@ public sealed class TracksController : ControllerBase
             .ToListAsync(ct);
 
         HashSet<Guid>? likedIds = null;
-        var requestingUserId = GetRequestingUserId();
+        var requestingUserId = User.GetUserId();
         if (requestingUserId.HasValue)
         {
             likedIds = await LoadLikedTrackIdsAsync(requestingUserId.Value, ct);
@@ -91,7 +91,7 @@ public sealed class TracksController : ControllerBase
         [FromQuery] int skip = 0,
         CancellationToken ct = default)
     {
-        var userId = GetRequestingUserId();
+        var userId = User.GetUserId();
         if (userId is null)
             return Unauthorized();
 
@@ -153,13 +153,11 @@ public sealed class TracksController : ControllerBase
         return Ok(dtos);
     }
 
-
     [Authorize]
     [HttpGet("liked")]
     public async Task<ActionResult<LikedTracksResponseDto>> GetLiked(CancellationToken ct = default)
     {
-        var userIdValue = User.FindFirst("userId")?.Value;
-        if (!Guid.TryParse(userIdValue, out var userId))
+        if (User.GetUserId() is not { } userId)
             return Unauthorized();
 
         var tracks = await _db.UserLikedTracks
@@ -186,7 +184,7 @@ public sealed class TracksController : ControllerBase
     [HttpGet("mine")]
     public async Task<ActionResult<IReadOnlyList<TrackResponseDto>>> GetMine(CancellationToken ct = default)
     {
-        var userId = GetRequestingUserId();
+        var userId = User.GetUserId();
         if (userId is null)
             return Unauthorized();
 
@@ -217,7 +215,7 @@ public sealed class TracksController : ControllerBase
             return NotFound();
 
         HashSet<Guid>? likedIds = null;
-        var requestingUserId = GetRequestingUserId();
+        var requestingUserId = User.GetUserId();
         if (requestingUserId.HasValue)
         {
             likedIds = await LoadLikedTrackIdsAsync(requestingUserId.Value, ct);
@@ -240,7 +238,7 @@ public sealed class TracksController : ControllerBase
         }
 
         HashSet<Guid>? likedIds = null;
-        var requestingUserId = GetRequestingUserId();
+        var requestingUserId = User.GetUserId();
         if (requestingUserId.HasValue)
         {
             likedIds = await LoadLikedTrackIdsAsync(requestingUserId.Value, ct);
@@ -265,10 +263,10 @@ public sealed class TracksController : ControllerBase
             return BadRequest(new { message = "Duration must be positive." });
 
         // Дозволяємо лише ключі, видані через /api/storage/upload-url
-        if (!IsUploadedKey(request.StorageFileKey))
+        if (!StorageKeys.IsUserUpload(request.StorageFileKey))
             return BadRequest(new { message = "StorageFileKey is invalid." });
 
-        if (!string.IsNullOrWhiteSpace(request.CoverImageUrl) && !IsUploadedKey(request.CoverImageUrl))
+        if (!string.IsNullOrWhiteSpace(request.CoverImageUrl) && !StorageKeys.IsUserUpload(request.CoverImageUrl))
             return BadRequest(new { message = "CoverImageUrl is invalid." });
 
         if (request.Legend is { Length: > 2000 })
@@ -303,7 +301,7 @@ public sealed class TracksController : ControllerBase
             LocationName = request.LocationName?.Trim() ?? string.Empty,
             CoverImageUrl = request.CoverImageUrl,
             AlbumName = album.Title,
-            OwnerId = GetRequestingUserId(),
+            OwnerId = User.GetUserId(),
             Legend = string.IsNullOrWhiteSpace(request.Legend) ? null : request.Legend.Trim(),
         };
 
@@ -321,129 +319,14 @@ public sealed class TracksController : ControllerBase
         if (!_env.IsDevelopment())
             return NotFound();
 
-        var objectKeys = await _storageService.ListObjectKeysAsync(ct);
-        var audioKeys = objectKeys
-            .Where(IsMp3File)
-            .OrderBy(key => key, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        var existingTracks = await _db.Tracks
-            .Where(track => audioKeys.Contains(track.StorageFileKey))
-            .ToListAsync(ct);
-        var existingTracksByKey = existingTracks.ToDictionary(track => track.StorageFileKey, StringComparer.OrdinalIgnoreCase);
-        var imageKeysByBaseName = BuildImageLookup(objectKeys);
-        var syncAlbum = await GetOrCreateSyncAlbumAsync(ct);
-
-        // Пісні, які вже є в каталозі (напр. повторно засіяні під іншим ключем), не імпортуємо вдруге
-        var knownSongs = (await _db.Tracks.AsNoTracking()
-                .Select(t => new { t.Title, t.ArtistName })
-                .ToListAsync(ct))
-            .Select(t => SongKey(t.Title, t.ArtistName))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        var createdTracks = new List<TrackSyncResultDto>();
-        var updatedTrackCount = 0;
-
-        foreach (var audioKey in audioKeys)
-        {
-            var baseName = Path.GetFileNameWithoutExtension(audioKey);
-            var coverImageKey = imageKeysByBaseName.TryGetValue(baseName, out var imageKey) ? imageKey : null;
-
-            if (existingTracksByKey.TryGetValue(audioKey, out var existingTrack))
-            {
-                var needsMetadata =
-                    string.IsNullOrWhiteSpace(existingTrack.ArtistName) ||
-                    string.IsNullOrWhiteSpace(existingTrack.Title) ||
-                    string.IsNullOrWhiteSpace(existingTrack.AlbumName) ||
-                    string.Equals(existingTrack.AlbumName, "Unknown Album", StringComparison.OrdinalIgnoreCase) ||
-                    existingTrack.Duration <= 0;
-                var needsCover = string.IsNullOrWhiteSpace(existingTrack.CoverImageUrl) && !string.IsNullOrWhiteSpace(coverImageKey);
-
-                if (!needsMetadata && !needsCover)
-                    continue;
-
-                if (needsCover)
-                    existingTrack.CoverImageUrl = coverImageKey;
-
-                if (needsMetadata)
-                {
-                    // Файл завантажується лише один раз для всіх тегів
-                    var meta = await ReadAudioMetadataAsync(audioKey, ct);
-
-                    if (string.IsNullOrWhiteSpace(existingTrack.ArtistName))
-                        existingTrack.ArtistName = meta.Artist ?? "Unknown Artist";
-
-                    if (string.IsNullOrWhiteSpace(existingTrack.Title))
-                        existingTrack.Title = meta.Title ?? ParseTitleFromFilename(baseName);
-
-                    if (string.IsNullOrWhiteSpace(existingTrack.AlbumName) ||
-                        string.Equals(existingTrack.AlbumName, "Unknown Album", StringComparison.OrdinalIgnoreCase))
-                        existingTrack.AlbumName = ResolveAlbumName(meta.Album, existingTrack.ArtistName, coverImageKey);
-
-                    if (existingTrack.Duration <= 0)
-                        existingTrack.Duration = meta.DurationSeconds;
-                }
-
-                updatedTrackCount++;
-                continue;
-            }
-
-            var metadata = await ReadAudioMetadataAsync(audioKey, ct);
-            var artistName = metadata.Artist ?? "Unknown Artist";
-            var title = metadata.Title ?? ParseTitleFromFilename(baseName);
-
-            if (!knownSongs.Add(SongKey(title, artistName)))
-                continue;
-
-            var track = new Track
-            {
-                Id = Guid.NewGuid(),
-                Title = title,
-                ArtistName = artistName,
-                StorageFileKey = audioKey,
-                CoverImageUrl = coverImageKey,
-                Duration = metadata.DurationSeconds,
-                LocationName = SyncLocationName,
-                AlbumId = syncAlbum.Id,
-                AlbumName = ResolveAlbumName(metadata.Album, artistName, coverImageKey),
-                // Імпортовані треки нікому не належать, щоб імпорт не давав права їх видаляти
-                OwnerId = null,
-            };
-
-            _db.Tracks.Add(track);
-            createdTracks.Add(new TrackSyncResultDto
-            {
-                Id = track.Id,
-                Title = track.Title,
-                ArtistName = track.ArtistName,
-                StorageFileKey = track.StorageFileKey,
-                CoverImageUrl = track.CoverImageUrl,
-                AlbumId = track.AlbumId,
-            });
-        }
-
-        if (createdTracks.Count > 0 || updatedTrackCount > 0)
-        {
-            await _db.SaveChangesAsync(ct);
-        }
-
-        var response = new TrackSyncResponseDto
-        {
-            AudioFilesScanned = audioKeys.Count,
-            NewTracksCreated = createdTracks.Count,
-            ExistingTracksUpdated = updatedTrackCount,
-            ExistingTracksSkipped = audioKeys.Count - createdTracks.Count - updatedTrackCount,
-            Tracks = createdTracks,
-        };
-
-        return Ok(response);
+        return Ok(await _syncService.SyncAsync(ct));
     }
 
     [Authorize]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct = default)
     {
-        var userId = GetRequestingUserId();
+        var userId = User.GetUserId();
         if (userId is null)
             return Unauthorized();
 
@@ -498,7 +381,7 @@ public sealed class TracksController : ControllerBase
 
     private async Task TryDeleteOrphanObjectAsync(string? key, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(key) || !IsUploadedKey(key))
+        if (string.IsNullOrWhiteSpace(key) || !StorageKeys.IsUserUpload(key))
             return;
 
         var stillUsed = await _db.Tracks.AnyAsync(t => t.StorageFileKey == key || t.CoverImageUrl == key, ct)
@@ -520,8 +403,7 @@ public sealed class TracksController : ControllerBase
     [HttpPost("{id:guid}/like")]
     public async Task<ActionResult<TrackLikeToggleResponseDto>> ToggleLike([FromRoute] Guid id, CancellationToken ct = default)
     {
-        var userIdValue = User.FindFirst("userId")?.Value;
-        if (!Guid.TryParse(userIdValue, out var userId))
+        if (User.GetUserId() is not { } userId)
             return Unauthorized();
 
         var trackExists = await _db.Tracks.AsNoTracking().AnyAsync(t => t.Id == id, ct);
@@ -589,173 +471,9 @@ public sealed class TracksController : ControllerBase
         };
     }
 
-    private Guid? GetRequestingUserId()
-    {
-        var value = HttpContext?.User?.FindFirst("userId")?.Value;
-        return Guid.TryParse(value, out var id) ? id : null;
-    }
-
     private async Task<HashSet<Guid>> LoadLikedTrackIdsAsync(Guid userId, CancellationToken ct) =>
         await _db.UserLikedTracks.AsNoTracking()
             .Where(x => x.UserId == userId)
             .Select(x => x.TrackId)
             .ToHashSetAsync(ct);
-
-    private async Task<Album> GetOrCreateSyncAlbumAsync(CancellationToken ct)
-    {
-        var album = await _db.Albums.FirstOrDefaultAsync(a => a.Title == SyncAlbumTitle && a.ArtistName == SyncAlbumArtist, ct);
-        if (album is not null)
-        {
-            return album;
-        }
-
-        album = new Album
-        {
-            Id = Guid.NewGuid(),
-            Title = SyncAlbumTitle,
-            ArtistName = SyncAlbumArtist,
-            CoverImageUrl = null,
-        };
-
-        _db.Albums.Add(album);
-        await _db.SaveChangesAsync(ct);
-        return album;
-    }
-
-    private static Dictionary<string, string> BuildImageLookup(IEnumerable<string> keys)
-    {
-        var imageExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ".jpg",
-            ".jpeg",
-            ".png",
-            ".webp",
-            ".gif",
-            ".bmp",
-            ".avif",
-        };
-
-        return keys
-            .Where(key => imageExtensions.Contains(Path.GetExtension(key)))
-            .GroupBy(key => Path.GetFileNameWithoutExtension(key), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => group.OrderBy(key => key, StringComparer.OrdinalIgnoreCase).First(), StringComparer.OrdinalIgnoreCase);
-    }
-
-    private static string SongKey(string title, string artistName) =>
-        $"{title.Trim()}{artistName.Trim()}";
-
-    private static bool IsUploadedKey(string key) => StorageKeys.IsUserUpload(key);
-
-    private static bool IsMp3File(string key)
-        => string.Equals(Path.GetExtension(key), ".mp3", StringComparison.OrdinalIgnoreCase);
-
-    private static string ResolveAlbumName(string? extractedAlbumName, string? artistName, string? coverImageKey)
-    {
-        if (!string.IsNullOrWhiteSpace(extractedAlbumName))
-            return extractedAlbumName.Trim();
-
-        if (!string.IsNullOrWhiteSpace(coverImageKey))
-        {
-            var coverImageBaseName = Path.GetFileNameWithoutExtension(coverImageKey);
-            if (!string.IsNullOrWhiteSpace(coverImageBaseName))
-                return coverImageBaseName.Trim();
-        }
-
-        var artistLabel = string.IsNullOrWhiteSpace(artistName) ? "Unknown" : artistName.Trim();
-        return $"Unknown Album - {artistLabel}";
-    }
-
-    private sealed record AudioMetadata(string? Title, string? Artist, string? Album, int DurationSeconds);
-
-    // Завантажує аудіофайл один раз і читає всі ID3-теги
-    private async Task<AudioMetadata> ReadAudioMetadataAsync(string audioKey, CancellationToken ct)
-    {
-        var empty = new AudioMetadata(null, null, null, 0);
-        try
-        {
-            var (stream, _, _) = await _storageService.GetObjectStreamAsync(audioKey, ct);
-            if (stream == null || !stream.CanRead)
-                return empty;
-
-            await using (stream)
-            {
-                using var memoryStream = new MemoryStream();
-                await stream.CopyToAsync(memoryStream, ct);
-                memoryStream.Position = 0;
-
-                using var file = TagLib.File.Create(new StreamFileAbstraction(Path.GetFileName(audioKey), memoryStream));
-                var tag = file?.Tag;
-
-                string? artist = null;
-                if (!string.IsNullOrWhiteSpace(tag?.FirstPerformer))
-                {
-                    artist = tag.FirstPerformer.Trim();
-                }
-                else if (tag?.Performers is { Length: > 0 })
-                {
-                    var joined = string.Join(", ", tag.Performers.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()));
-                    artist = string.IsNullOrWhiteSpace(joined) ? null : joined;
-                }
-
-                var title = string.IsNullOrWhiteSpace(tag?.Title) ? null : tag.Title.Trim();
-                var album = string.IsNullOrWhiteSpace(tag?.Album) ? null : tag.Album.Trim();
-                var duration = file?.Properties is null
-                    ? 0
-                    : Math.Max(0, (int)Math.Round(file.Properties.Duration.TotalSeconds, MidpointRounding.AwayFromZero));
-
-                return new AudioMetadata(title, artist, album, duration);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Error reading metadata from {audioKey}: {ex.Message}");
-            return empty;
-        }
-    }
-
-    private static string ParseTitleFromFilename(string baseName)
-    {
-        if (string.IsNullOrWhiteSpace(baseName))
-            return "Unknown Title";
-
-        // Try to parse "Artist - Title" format
-        const string separator = " - ";
-        var separatorIndex = baseName.IndexOf(separator, StringComparison.OrdinalIgnoreCase);
-        
-        if (separatorIndex > 0)
-        {
-            var title = baseName.Substring(separatorIndex + separator.Length).Trim();
-            if (!string.IsNullOrWhiteSpace(title))
-                return title;
-        }
-
-        // Fallback to the entire base filename
-        return baseName.Trim();
-    }
-
-    private sealed class StreamFileAbstraction : TagLib.File.IFileAbstraction
-    {
-        private readonly Stream _stream;
-
-        public StreamFileAbstraction(string name, Stream stream)
-        {
-            Name = name;
-            _stream = stream;
-        }
-
-        public string Name { get; }
-
-        public Stream ReadStream => _stream;
-
-        public Stream WriteStream => _stream;
-
-        public void CloseStream(Stream stream)
-        {
-            // Потік належить викликачу — не закриваємо
-        }
-    }
 }
