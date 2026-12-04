@@ -2,6 +2,7 @@ using Loca.API.Data;
 using Loca.API.DTOs;
 using Loca.API.Interfaces;
 using Loca.API.Models;
+using Loca.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -643,8 +644,7 @@ public sealed class TracksController : ControllerBase
     private static string SongKey(string title, string artistName) =>
         $"{title.Trim()}{artistName.Trim()}";
 
-    private static bool IsUploadedKey(string key) =>
-        key.StartsWith("tracks/", StringComparison.Ordinal) && !key.Contains("..", StringComparison.Ordinal);
+    private static bool IsUploadedKey(string key) => StorageKeys.IsUserUpload(key);
 
     private static bool IsMp3File(string key)
         => string.Equals(Path.GetExtension(key), ".mp3", StringComparison.OrdinalIgnoreCase);
