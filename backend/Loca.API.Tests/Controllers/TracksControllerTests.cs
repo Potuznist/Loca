@@ -5,7 +5,10 @@ using Loca.API.Data;
 using Loca.API.DTOs;
 using Loca.API.Interfaces;
 using Loca.API.Models;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Moq;
@@ -23,6 +26,9 @@ public sealed class TracksControllerTests
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync("http://minio:9000/test-bucket/tracks/test.mp3?signature=abc");
+        // За замовчуванням завантажений файл існує і вкладається в ліміт
+        _mockStorage.Setup(x => x.GetObjectSizeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1024L);
     }
 
     [Fact]
@@ -449,8 +455,109 @@ public sealed class TracksControllerTests
         result.Result.Should().BeOfType<UnauthorizedResult>();
     }
 
-    private TracksController CreateController(ApplicationDbContext db) =>
-        new(db, _mockStorage.Object);
+    private TracksController CreateController(ApplicationDbContext db, string environment = "Development")
+    {
+        var env = new Mock<IWebHostEnvironment>();
+        env.SetupGet(e => e.EnvironmentName).Returns(environment);
+        var configuration = new ConfigurationBuilder().Build();
+        return new TracksController(db, _mockStorage.Object, env.Object, configuration);
+    }
+
+    [Fact]
+    public async Task Sync_ShouldReturnNotFound_OutsideDevelopment()
+    {
+        await using var db = CreateDbContext();
+        var controller = CreateController(db, Environments.Production);
+        controller.ControllerContext = BuildControllerContext(Guid.NewGuid().ToString());
+
+        var result = await controller.SyncFromStorage();
+
+        result.Result.Should().BeOfType<NotFoundResult>();
+        _mockStorage.Verify(s => s.ListObjectKeysAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Sync_ShouldNotAssignOwnerToImportedTracks()
+    {
+        await using var db = CreateDbContext();
+        _mockStorage.Setup(s => s.ListObjectKeysAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { "tracks/n1_Band - New.mp3" });
+
+        var controller = CreateController(db);
+        controller.ControllerContext = BuildControllerContext(Guid.NewGuid().ToString());
+
+        await controller.SyncFromStorage();
+
+        var imported = await db.Tracks.SingleAsync();
+        imported.OwnerId.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Create_ShouldRejectAndDeleteOversizedAudio()
+    {
+        await using var db = CreateDbContext();
+        var album = new Album { Id = Guid.NewGuid(), Title = "Al", ArtistName = "A" };
+        db.Albums.Add(album);
+        await db.SaveChangesAsync();
+        _mockStorage.Setup(x => x.GetObjectSizeAsync("tracks/huge.mp3", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(51L * 1024 * 1024);
+
+        var controller = CreateController(db);
+        controller.ControllerContext = BuildControllerContext(Guid.NewGuid().ToString());
+
+        var result = await controller.Create(new CreateTrackRequestDto
+        {
+            Title = "Song", ArtistName = "A", StorageFileKey = "tracks/huge.mp3", AlbumId = album.Id, Duration = 100,
+        });
+
+        result.Result.Should().BeOfType<BadRequestObjectResult>();
+        (await db.Tracks.CountAsync()).Should().Be(0);
+        _mockStorage.Verify(s => s.DeleteObjectAsync("tracks/huge.mp3", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Create_ShouldRejectOversizedCover()
+    {
+        await using var db = CreateDbContext();
+        var album = new Album { Id = Guid.NewGuid(), Title = "Al", ArtistName = "A" };
+        db.Albums.Add(album);
+        await db.SaveChangesAsync();
+        _mockStorage.Setup(x => x.GetObjectSizeAsync("tracks/big.png", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(6L * 1024 * 1024);
+
+        var controller = CreateController(db);
+        controller.ControllerContext = BuildControllerContext(Guid.NewGuid().ToString());
+
+        var result = await controller.Create(new CreateTrackRequestDto
+        {
+            Title = "Song", ArtistName = "A", StorageFileKey = "tracks/ok.mp3", CoverImageUrl = "tracks/big.png",
+            AlbumId = album.Id, Duration = 100,
+        });
+
+        result.Result.Should().BeOfType<BadRequestObjectResult>();
+        (await db.Tracks.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Create_ShouldReject_WhenFileWasNotUploaded()
+    {
+        await using var db = CreateDbContext();
+        var album = new Album { Id = Guid.NewGuid(), Title = "Al", ArtistName = "A" };
+        db.Albums.Add(album);
+        await db.SaveChangesAsync();
+        _mockStorage.Setup(x => x.GetObjectSizeAsync("tracks/missing.mp3", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((long?)null);
+
+        var controller = CreateController(db);
+        controller.ControllerContext = BuildControllerContext(Guid.NewGuid().ToString());
+
+        var result = await controller.Create(new CreateTrackRequestDto
+        {
+            Title = "Song", ArtistName = "A", StorageFileKey = "tracks/missing.mp3", AlbumId = album.Id, Duration = 100,
+        });
+
+        result.Result.Should().BeOfType<BadRequestObjectResult>();
+    }
 
     private static ApplicationDbContext CreateDbContext()
     {

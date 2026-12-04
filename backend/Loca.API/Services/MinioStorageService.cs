@@ -117,6 +117,23 @@ public sealed class MinioStorageService : Loca.API.Interfaces.IStorageService
         }
     }
 
+    public async Task<long?> GetObjectSizeAsync(string key, CancellationToken ct = default)
+    {
+        try
+        {
+            var metadata = await _s3Client.GetObjectMetadataAsync(new GetObjectMetadataRequest
+            {
+                BucketName = _bucketName,
+                Key = key,
+            }, ct);
+            return metadata.ContentLength;
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode is System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
     public async Task DeleteObjectAsync(string key, CancellationToken ct = default)
     {
         await _s3Client.DeleteObjectAsync(new DeleteObjectRequest

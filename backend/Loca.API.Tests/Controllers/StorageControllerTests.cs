@@ -100,8 +100,22 @@ public sealed class StorageControllerTests
     }
 
     [Fact]
+    public async Task GenerateDownloadUrl_ShouldReturnNotFound_WhenKeyNotInCatalog()
+    {
+        _mockStorage.Setup(x => x.ObjectExistsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var result = await _controller.GenerateDownloadUrl("tracks/someone-elses-upload.mp3");
+
+        result.Result.Should().BeOfType<NotFoundObjectResult>();
+        _mockStorage.Verify(x => x.GenerateDownloadUrlAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task GenerateDownloadUrl_ShouldReturnNotFound_WhenObjectDoesNotExist()
     {
+        _db.Tracks.Add(new Track { Title = "T", ArtistName = "A", StorageFileKey = "tracks/missing.mp3" });
+        await _db.SaveChangesAsync();
         _mockStorage.Setup(x => x.ObjectExistsAsync(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
@@ -116,6 +130,8 @@ public sealed class StorageControllerTests
     public async Task GenerateDownloadUrl_ShouldReturnUrl_WhenObjectExists()
     {
         var downloadUrl = "http://minio:9000/test-bucket/tracks/key?X-Amz-Signature=xyz";
+        _db.Tracks.Add(new Track { Title = "T", ArtistName = "A", StorageFileKey = "tracks/existing.mp3" });
+        await _db.SaveChangesAsync();
         _mockStorage.Setup(x => x.ObjectExistsAsync(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
@@ -164,6 +180,55 @@ public sealed class StorageControllerTests
         await _db.SaveChangesAsync();
 
         var result = await _controller.DeleteObject("tracks/mine.mp3");
+
+        result.Should().BeOfType<NoContentResult>();
+    }
+
+    [Theory]
+    [InlineData("covers/seed.jpg")]
+    [InlineData("tracks/../covers/seed.jpg")]
+    public async Task DeleteObject_ShouldReturnBadRequest_ForKeysOutsideUploads(string key)
+    {
+        var result = await _controller.DeleteObject(key);
+
+        result.Should().BeOfType<BadRequestObjectResult>();
+        _mockStorage.Verify(x => x.DeleteObjectAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteObject_ShouldReturnForbid_WhenSeedTrackHasNoOwner()
+    {
+        _db.Tracks.Add(new Track { Title = "T", ArtistName = "A", StorageFileKey = "tracks/seed.mp3", OwnerId = null });
+        await _db.SaveChangesAsync();
+
+        var result = await _controller.DeleteObject("tracks/seed.mp3");
+
+        result.Should().BeOfType<ForbidResult>();
+    }
+
+    [Fact]
+    public async Task DeleteObject_ShouldReturnForbid_WhenAlbumCoverBelongsToAnotherUser()
+    {
+        var album = new Album { Id = Guid.NewGuid(), Title = "Al", ArtistName = "A", CoverImageUrl = "tracks/cover.jpg" };
+        _db.Albums.Add(album);
+        _db.Tracks.Add(new Track { Title = "T", ArtistName = "A", StorageFileKey = "tracks/t.mp3", AlbumId = album.Id, OwnerId = Guid.NewGuid() });
+        await _db.SaveChangesAsync();
+
+        var result = await _controller.DeleteObject("tracks/cover.jpg");
+
+        result.Should().BeOfType<ForbidResult>();
+        _mockStorage.Verify(x => x.DeleteObjectAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteObject_ShouldAllowAlbumCover_WhenCallerOwnsAllAlbumTracks()
+    {
+        var album = new Album { Id = Guid.NewGuid(), Title = "Al", ArtistName = "A", CoverImageUrl = "tracks/my-cover.jpg" };
+        _db.Albums.Add(album);
+        _db.Tracks.Add(new Track { Title = "T", ArtistName = "A", StorageFileKey = "tracks/t.mp3", AlbumId = album.Id, OwnerId = _userId });
+        await _db.SaveChangesAsync();
+
+        var result = await _controller.DeleteObject("tracks/my-cover.jpg");
 
         result.Should().BeOfType<NoContentResult>();
     }

@@ -8,6 +8,8 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using Microsoft.OpenApi.Models;
 using System.Text;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -62,28 +64,56 @@ builder.Services.AddCors(options =>
     });
 });
 
+// Єдине джерело налаштувань JWT — секція "Jwt" (її ж читає TokenService)
+const string placeholderJwtSecret = "CHANGE_ME_TO_A_LONG_RANDOM_SECRET";
+var jwtIssuer = builder.Configuration["Jwt:Issuer"];
+var jwtAudience = builder.Configuration["Jwt:Audience"];
+var jwtSecret = builder.Configuration["Jwt:SecretKey"];
+
+if (string.IsNullOrWhiteSpace(jwtIssuer) || string.IsNullOrWhiteSpace(jwtAudience) || string.IsNullOrWhiteSpace(jwtSecret))
+    throw new InvalidOperationException("JWT configuration is missing (Jwt:Issuer, Jwt:Audience, Jwt:SecretKey).");
+
+// Поза розробкою не стартуємо з дефолтним або коротким секретом — інакше токени можна підробити
+if (!builder.Environment.IsDevelopment() &&
+    (jwtSecret == placeholderJwtSecret || Encoding.UTF8.GetByteCount(jwtSecret) < 32))
+{
+    throw new InvalidOperationException(
+        "Jwt:SecretKey must be set to a random value of at least 32 bytes outside Development " +
+        "(dotnet user-secrets set \"Jwt:SecretKey\" \"<secret>\" or environment variable Jwt__SecretKey).");
+}
+
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
-        var jwtSection = builder.Configuration.GetSection("JwtSettings");
-        var issuer = jwtSection["Issuer"] ?? builder.Configuration["Jwt:Issuer"] ?? "LocaAPI";
-        var audience = jwtSection["Audience"] ?? builder.Configuration["Jwt:Audience"] ?? "LocaAPIUsers";
-        var secretKey = jwtSection["SecretKey"] ?? builder.Configuration["Jwt:SecretKey"] ?? "CHANGE_ME_TO_A_LONG_RANDOM_SECRET";
-
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
             ValidateAudience = true,
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
-            ValidIssuer = issuer,
-            ValidAudience = audience,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey)),
-            ClockSkew = TimeSpan.FromMinutes(5),
+            ValidIssuer = jwtIssuer,
+            ValidAudience = jwtAudience,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret)),
+            ClockSkew = TimeSpan.FromMinutes(1),
         };
     });
 
 builder.Services.AddAuthorization();
+
+// Обмеження частоти запитів до входу/реєстрації — захист від перебору паролів
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            }));
+});
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
@@ -127,6 +157,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("FrontendDevServer");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 

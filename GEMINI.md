@@ -55,7 +55,7 @@ pnpm build
 - **Async**: Always include `CancellationToken ct = default` in async controller methods.
 - **Authentication**:
   - Use the `"userId"` claim to retrieve the current user ID, **not** `ClaimTypes.NameIdentifier`.
-  - JWT configuration reads from `JwtSettings` or `Jwt` sections in `appsettings.json`.
+  - JWT configuration reads from the `Jwt` section in `appsettings.json` (placeholder secret rejected outside Development).
 - **Storage**: Use `IStorageService` (MinioStorageService) for generating presigned URLs. Client uploads directly to MinIO.
 
 ### Frontend Conventions
