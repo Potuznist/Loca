@@ -62,8 +62,12 @@ backend/
   Loca.API/            ASP.NET Core API: Controllers, Services, Models, DTOs, Migrations
   Loca.API.Tests/      xUnit-тести контролерів і сервісів (EF InMemory + Moq)
   docker-compose.yml   PostgreSQL + MinIO
-frontend/
-  src/app/             сторінки, компоненти, сервіси API, Zustand-стор плеєра
+frontend/src/
+  app/                 точка входу застосунку і маршрути
+  pages/<розділ>/      екрани: auth, home, player, library, memories, artists, profile, mood
+  components/          спільні компоненти
+  services/            клієнт API (fetch + JWT), presigned-завантаження
+  stores/              Zustand-стор плеєра
 docs/screenshots/
 .github/workflows/     CI
 ```
