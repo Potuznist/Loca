@@ -1,8 +1,8 @@
 import { RouterProvider } from "react-router";
 import { router } from "./routes";
-import { AuthProvider } from "./context/AuthContext";
+import { AuthProvider } from "@/context/AuthContext";
 import { useEffect } from "react";
-import { initializeAudioElement } from "./services/audioService";
+import { initializeAudioElement } from "@/services/audioService";
 
 export default function App() {
   useEffect(() => {

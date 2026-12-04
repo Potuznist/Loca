@@ -1,45 +1,40 @@
 import { createBrowserRouter, Outlet, useLocation } from "react-router";
-import NowPlaying from "./NowPlaying";
-import ProtectedRoute from "./components/ProtectedRoute";
-import PublicOnlyRoute from "./components/PublicOnlyRoute";
+import NowPlaying from "@/pages/player/NowPlaying";
+import ProtectedRoute from "@/components/ProtectedRoute";
+import PublicOnlyRoute from "@/components/PublicOnlyRoute";
 import { lazy, Suspense, type ReactNode } from 'react';
 
-const Register = lazy(() => import("./Register"));
-const Login = lazy(() => import("./Login"));
-const Home = lazy(() => import("./Home"));
-const Search = lazy(() => import("./Search"));
-const Library = lazy(() => import("./Library"));
-const Profile = lazy(() => import("./Profile"));
-const SyncRoom = lazy(() => import("./SyncRoom"));
-const LikedSongs = lazy(() => import("./LikedSongs"));
-const Album = lazy(() => import("./Album"));
-const Settings = lazy(() => import("./Settings"));
-const Notifications = lazy(() => import("./Notifications"));
-const LocalNews = lazy(() => import("./LocalNews"));
-const MoodCalmEvening = lazy(() => import("./MoodCalmEvening"));
-const MoodStudy = lazy(() => import("./MoodStudy"));
-const MoodRoad = lazy(() => import("./MoodRoad"));
-const MoodWorkout = lazy(() => import("./MoodWorkout"));
-const MoodParty = lazy(() => import("./MoodParty"));
-const MoodMelancholy = lazy(() => import("./MoodMelancholy"));
-const LibraryPlaylists = lazy(() => import("./LibraryPlaylists"));
-const LibraryAlbums = lazy(() => import("./LibraryAlbums"));
-const LibraryLikedSongs = lazy(() => import("./LibraryLikedSongs"));
-const MyMemories = lazy(() => import("./MyMemories"));
-const ListenerMemories = lazy(() => import("./ListenerMemories"));
-const Playlists = lazy(() => import("./Playlists"));
-const PlaylistDetail = lazy(() => import("./PlaylistDetail"));
-const AddToPlaylist = lazy(() => import("./AddToPlaylist"));
-const EditProfile = lazy(() => import("./EditProfile"));
-const ChangeLanguage = lazy(() => import("./ChangeLanguage"));
-const ChangePassword = lazy(() => import("./ChangePassword"));
-const ConnectedDevices = lazy(() => import("./ConnectedDevices"));
-const Languages = lazy(() => import("./Languages"));
-const ArtistsMap = lazy(() => import("./ArtistsMap"));
-const LocalArtistsFeed = lazy(() => import("./LocalArtistsFeed"));
-const UploadTrack = lazy(() => import("./UploadTrack"));
-const MyTracks = lazy(() => import("./MyTracks"));
-const NotFound = lazy(() => import("./NotFound"));
+const Register = lazy(() => import("@/pages/auth/Register"));
+const Login = lazy(() => import("@/pages/auth/Login"));
+const Home = lazy(() => import("@/pages/home/Home"));
+const Search = lazy(() => import("@/pages/home/Search"));
+const Library = lazy(() => import("@/pages/library/Library"));
+const Profile = lazy(() => import("@/pages/profile/Profile"));
+const SyncRoom = lazy(() => import("@/pages/player/SyncRoom"));
+const LikedSongs = lazy(() => import("@/pages/library/LikedSongs"));
+const Album = lazy(() => import("@/pages/library/Album"));
+const Settings = lazy(() => import("@/pages/profile/Settings"));
+const Notifications = lazy(() => import("@/pages/profile/Notifications"));
+const LocalNews = lazy(() => import("@/pages/home/LocalNews"));
+const MoodPage = lazy(() => import("@/pages/mood/MoodPage"));
+const LibraryPlaylists = lazy(() => import("@/pages/library/LibraryPlaylists"));
+const LibraryAlbums = lazy(() => import("@/pages/library/LibraryAlbums"));
+const LibraryLikedSongs = lazy(() => import("@/pages/library/LibraryLikedSongs"));
+const MyMemories = lazy(() => import("@/pages/memories/MyMemories"));
+const ListenerMemories = lazy(() => import("@/pages/memories/ListenerMemories"));
+const Playlists = lazy(() => import("@/pages/library/Playlists"));
+const PlaylistDetail = lazy(() => import("@/pages/library/PlaylistDetail"));
+const AddToPlaylist = lazy(() => import("@/pages/library/AddToPlaylist"));
+const EditProfile = lazy(() => import("@/pages/profile/EditProfile"));
+const ChangeLanguage = lazy(() => import("@/pages/profile/ChangeLanguage"));
+const ChangePassword = lazy(() => import("@/pages/profile/ChangePassword"));
+const ConnectedDevices = lazy(() => import("@/pages/profile/ConnectedDevices"));
+const Languages = lazy(() => import("@/pages/profile/Languages"));
+const ArtistsMap = lazy(() => import("@/pages/artists/ArtistsMap"));
+const LocalArtistsFeed = lazy(() => import("@/pages/home/LocalArtistsFeed"));
+const UploadTrack = lazy(() => import("@/pages/artists/UploadTrack"));
+const MyTracks = lazy(() => import("@/pages/artists/MyTracks"));
+const NotFound = lazy(() => import("@/pages/NotFound"));
 
 /** Сторінки вантажаться окремими чанками — показуємо спінер, поки чанк завантажується */
 function PageFallback() {
@@ -155,28 +150,8 @@ export const router = createBrowserRouter([
         ...privateRoute(LocalNews),
       },
       {
-        path: "/mood/calm-evening",
-        ...privateRoute(MoodCalmEvening),
-      },
-      {
-        path: "/mood/study",
-        ...privateRoute(MoodStudy),
-      },
-      {
-        path: "/mood/road",
-        ...privateRoute(MoodRoad),
-      },
-      {
-        path: "/mood/workout",
-        ...privateRoute(MoodWorkout),
-      },
-      {
-        path: "/mood/party",
-        ...privateRoute(MoodParty),
-      },
-      {
-        path: "/mood/melancholy",
-        ...privateRoute(MoodMelancholy),
+        path: "/mood/:slug",
+        ...privateRoute(MoodPage),
       },
       {
         path: "/library/playlists",

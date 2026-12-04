@@ -97,20 +97,22 @@ backend/
 ### Frontend
 
 ```
-frontend/
-├── src/
-│   ├── main.tsx                # Entry — mounts AuthProvider + RouterProvider
-│   ├── app/
-│   │   ├── routes.tsx          # All routes (pages lazy-loaded); privateRoute wraps ProtectedRoute, publicRoute wraps PublicOnlyRoute; `*` → NotFound
-│   │   ├── context/AuthContext.tsx   # JWT decode, token in localStorage (`loca.authToken`)
-│   │   ├── services/api.ts     # apiRequest<T>(), ApiError class, token helpers
-│   │   ├── services/auth.ts    # login/register API calls
-│   │   ├── services/upload.ts  # presigned upload (XHR progress), audio duration; used by UploadTrack (/upload), MyTracks (/my-tracks)
-│   │   ├── components/ui/      # dialog (shadcn/ui on Radix) + cn() helper
-│   │   └── [Page].tsx          # One file per route/screen
-│   └── styles/theme.css        # CSS variables for design tokens
-└── vite.config.ts              # @-alias → src/, /api proxy → :5115
+frontend/src/
+├── main.tsx                    # Entry — mounts <App />
+├── app/
+│   ├── App.tsx                 # AuthProvider + RouterProvider, init global <audio>
+│   └── routes.tsx              # All routes (pages lazy-loaded); privateRoute → ProtectedRoute, publicRoute → PublicOnlyRoute; `*` → NotFound
+├── pages/<area>/<Page>.tsx     # One file per screen, grouped: auth, home, player, library, memories, artists, profile, mood
+│   └── mood/moods.ts           # Static config for /mood/:slug (UI prototype, no backend yet)
+├── components/                 # Shared components; components/ui/ = dialog (shadcn/ui on Radix) + cn()
+├── services/                   # API layer: api.ts (apiRequest<T>, ApiError), auth, tracks, albums, playlists, memories, users, upload (presigned XHR)
+├── stores/audioStore.ts        # Zustand player state (persisted to localStorage)
+├── context/AuthContext.tsx     # JWT decode, token in localStorage (`loca.authToken`)
+├── hooks/, types/, utils/
+└── styles/                     # Tailwind v4 + theme.css design tokens
 ```
+
+**Imports**: use the `@/` alias (→ `src/`, configured in both `vite.config.ts` and `tsconfig.json`) for anything outside the current folder; `./` only for siblings.
 
 **API client**: `apiRequest<T>` in `services/api.ts` auto-attaches Bearer token from localStorage. Throws `ApiError` (with `.status` and `.details.errors` for validation) on non-2xx. Backend URL via `VITE_API_BASE_URL` env var (default `http://localhost:5115`).
 
