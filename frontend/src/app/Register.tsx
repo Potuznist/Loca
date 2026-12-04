@@ -9,6 +9,7 @@ export default function Register() {
   const navigate = useNavigate();
   const location = useLocation();
   const { signIn } = useAuth();
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -21,10 +22,17 @@ export default function Register() {
     event.preventDefault();
     setError('');
     setValidationErrors([]);
+
+    // Ті самі правила, що й на сервері: інакше користувач отримає незрозумілу помилку 400
+    if (password.length < 8) {
+      setError('Пароль має містити щонайменше 8 символів.');
+      return;
+    }
+
     setLoading(true);
 
     try {
-      const response = await registerAndLogin({ email, password });
+      const response = await registerAndLogin({ email, password, name: name.trim() || undefined });
       signIn(response.token);
       navigate(fromPath, { replace: true });
     } catch (submitError) {
@@ -61,6 +69,21 @@ export default function Register() {
 
 
         <form className="space-y-4 mb-6" onSubmit={handleSubmit}>
+          <div className="relative">
+            <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500">
+              <User className="w-5 h-5" />
+            </div>
+            <input
+              type="text"
+              placeholder="Ім'я (необов'язково)"
+              autoComplete="nickname"
+              maxLength={50}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              className="w-full h-12 pl-12 pr-4 rounded-full bg-white/5 border border-white/10 text-white placeholder:text-gray-500 focus:border-purple-500/50 focus:bg-white/[0.07] focus:outline-none focus:ring-2 focus:ring-purple-500/20 transition-all duration-200"
+            />
+          </div>
+
           <div className="relative">
             <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500">
               <Mail className="w-5 h-5" />

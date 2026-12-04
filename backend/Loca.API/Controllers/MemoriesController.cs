@@ -28,7 +28,17 @@ public class MemoriesController : ControllerBase
         var userIdClaim = HttpContext.User.FindFirst("userId")?.Value;
         if (string.IsNullOrEmpty(userIdClaim) || !Guid.TryParse(userIdClaim, out var userId))
         {
-            return Forbid();
+            return Unauthorized();
+        }
+
+        if (string.IsNullOrWhiteSpace(req.Content))
+        {
+            return BadRequest(new { message = "Content is required." });
+        }
+
+        if (req.Content.Length > 2000)
+        {
+            return BadRequest(new { message = "Content must be at most 2000 characters." });
         }
 
         var trackExists = await _db.Tracks.AnyAsync(t => t.Id == trackId);
@@ -42,7 +52,7 @@ public class MemoriesController : ControllerBase
             Id = Guid.NewGuid(),
             TrackId = trackId,
             UserId = userId,
-            Content = req.Content ?? string.Empty,
+            Content = req.Content.Trim(),
             CreatedAt = DateTime.UtcNow,
         };
 
@@ -104,10 +114,13 @@ public class MemoriesController : ControllerBase
         var userIdClaim = HttpContext.User.FindFirst("userId")?.Value;
         if (string.IsNullOrEmpty(userIdClaim) || !Guid.TryParse(userIdClaim, out var userId))
         {
-            return Forbid();
+            return Unauthorized();
         }
 
-        var memory = await _db.Memories.FirstOrDefaultAsync(m => m.TrackId == trackId && m.UserId == userId);
+        var memory = await _db.Memories
+            .Where(m => m.TrackId == trackId && m.UserId == userId)
+            .OrderByDescending(m => m.CreatedAt)
+            .FirstOrDefaultAsync();
         if (memory == null) return NoContent();
 
         var username = await _db.Users.Where(u => u.Id == memory.UserId).Select(u => u.Username).FirstOrDefaultAsync() ?? string.Empty;
@@ -128,32 +141,74 @@ public class MemoriesController : ControllerBase
     [HttpGet("memories/carousel")]
     public async Task<IActionResult> GetCarousel([FromQuery] int limit = 20, CancellationToken ct = default)
     {
-        // Get distinct track ids that have memories
-        var trackIds = await _db.Memories.Select(m => m.TrackId).Distinct().ToListAsync();
-        if (trackIds.Count == 0)
+        if (limit <= 0) limit = 20;
+        if (limit > 50) limit = 50;
+
+        // Один запит замість N+1: беремо всі спогади разом з треками та авторами
+        var memories = await _db.Memories
+            .AsNoTracking()
+            .Include(m => m.Track)
+            .Include(m => m.User)
+            .Where(m => m.Track != null)
+            .ToListAsync(ct);
+
+        if (memories.Count == 0)
         {
             return Ok(new List<MemoryCarouselItemDto>());
         }
 
-        // Shuffle track ids and take up to limit
         var rng = new Random();
-        var shuffled = trackIds.OrderBy(_ => rng.Next()).Take(limit).ToList();
+        var picked = memories
+            .GroupBy(m => m.TrackId)
+            .OrderBy(_ => rng.Next())
+            .Take(limit)
+            .Select(g => g.ElementAt(rng.Next(g.Count())))
+            .ToList();
 
-        var result = new List<MemoryCarouselItemDto>();
-
-        foreach (var tid in shuffled)
+        var result = new List<MemoryCarouselItemDto>(picked.Count);
+        foreach (var memory in picked)
         {
-            var q = _db.Memories.Where(m => m.TrackId == tid).Include(m => m.Track).Include(m => m.User);
-            var c = await q.CountAsync();
-            if (c == 0) continue;
-            var idx = rng.Next(c);
-            var memory = await q.Skip(idx).FirstOrDefaultAsync();
-            if (memory == null || memory.Track == null) continue;
-
             result.Add(new MemoryCarouselItemDto
             {
                 TrackId = memory.TrackId,
-                Title = memory.Track.Title,
+                Title = memory.Track!.Title,
+                ArtistName = memory.Track.ArtistName,
+                CoverImageUrl = await ResolveCoverImageUrlAsync(memory.Track.CoverImageUrl, ct),
+                Username = memory.User?.Username ?? string.Empty,
+                MemoryId = memory.Id,
+                MemoryContent = memory.Content,
+                CreatedAt = memory.CreatedAt,
+            });
+        }
+
+        return Ok(result);
+    }
+
+    [HttpGet("memories/mine")]
+    [Authorize]
+    public async Task<IActionResult> GetAllMyMemories(CancellationToken ct = default)
+    {
+        var userIdClaim = HttpContext.User.FindFirst("userId")?.Value;
+        if (string.IsNullOrEmpty(userIdClaim) || !Guid.TryParse(userIdClaim, out var userId))
+        {
+            return Unauthorized();
+        }
+
+        var memories = await _db.Memories
+            .AsNoTracking()
+            .Include(m => m.Track)
+            .Include(m => m.User)
+            .Where(m => m.UserId == userId && m.Track != null)
+            .OrderByDescending(m => m.CreatedAt)
+            .ToListAsync(ct);
+
+        var result = new List<MemoryCarouselItemDto>(memories.Count);
+        foreach (var memory in memories)
+        {
+            result.Add(new MemoryCarouselItemDto
+            {
+                TrackId = memory.TrackId,
+                Title = memory.Track!.Title,
                 ArtistName = memory.Track.ArtistName,
                 CoverImageUrl = await ResolveCoverImageUrlAsync(memory.Track.CoverImageUrl, ct),
                 Username = memory.User?.Username ?? string.Empty,

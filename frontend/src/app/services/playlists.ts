@@ -21,13 +21,15 @@ export async function getPlaylists(trackId?: string) {
 }
 
 export async function createPlaylist(name: string) {
-  const token = localStorage.getItem('loca.authToken');
   return apiRequest<PlaylistResponseDto>('/api/playlists', {
     method: 'POST',
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {})
-    },
     body: JSON.stringify({ name }),
+  });
+}
+
+export async function deletePlaylist(playlistId: string) {
+  return apiRequest<void>(`/api/playlists/${encodeURIComponent(playlistId)}`, {
+    method: 'DELETE',
   });
 }
 
@@ -50,7 +52,10 @@ export type PlaylistDetailResponseDto = PlaylistResponseDto & {
     artistName: string;
     duration: number;
     coverImageUrl: string;
+    streamUrl?: string | null;
+    locationName?: string;
     isLiked?: boolean;
+    legend?: string | null;
   }>;
 };
 

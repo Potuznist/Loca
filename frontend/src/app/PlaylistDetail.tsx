@@ -1,7 +1,6 @@
-import { ChevronLeft, MoreVertical, Play, Shuffle, Heart, Download, Share2, Clock, Music } from 'lucide-react';
-import { Link, useParams, useNavigate } from 'react-router';
+import { ChevronLeft, MoreVertical, Play, Shuffle, Clock, Music } from 'lucide-react';
+import { useParams, useNavigate } from 'react-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ImageWithFallback } from './components/figma/ImageWithFallback';
 import { getPlaylistById } from './services/playlists';
 import { useAudioStore } from './stores/audioStore';
 import PlaylistCover from './components/PlaylistCover';
@@ -13,7 +12,10 @@ type Track = {
   artistName: string;
   duration: number;
   coverImageUrl: string;
+  streamUrl?: string | null;
+  locationName?: string;
   isLiked?: boolean;
+  legend?: string | null;
 };
 
 type PlaylistDetail = {
@@ -68,20 +70,24 @@ export default function PlaylistDetail() {
     };
   }, [id]);
 
-  const tracks = useMemo(() => playlist?.tracks ?? [], [playlist]);
+  // Приводимо до типу Track програвача (locationName обов'язковий)
+  const tracks = useMemo(
+    () => (playlist?.tracks ?? []).map((t) => ({ ...t, locationName: t.locationName ?? '' })),
+    [playlist],
+  );
   const totalDuration = useMemo(() => tracks.reduce((sum, t) => sum + (t.duration || 0), 0), [tracks]);
 
   const handlePlayTrack = async (track: Track) => {
     const trackIndex = tracks.findIndex((t) => t.id === track.id);
     if (trackIndex !== -1) {
-      await setContextQueue(tracks as any, trackIndex);
+      await setContextQueue(tracks, trackIndex);
     }
   };
 
   const handleShufflePlay = async () => {
     if (tracks.length === 0) return;
     const randomIndex = Math.floor(Math.random() * tracks.length);
-    await setContextQueue(tracks as any, randomIndex);
+    await setContextQueue(tracks, randomIndex);
   };
 
   return (

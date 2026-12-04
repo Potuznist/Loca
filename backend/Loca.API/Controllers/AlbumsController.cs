@@ -1,6 +1,8 @@
 using Loca.API.Data;
 using Loca.API.DTOs;
 using Loca.API.Interfaces;
+using Loca.API.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
@@ -70,6 +72,53 @@ public sealed class AlbumsController : ControllerBase
         return Ok(results);
     }
 
+    // Створює запис альбому; повернутий Id використовується як AlbumId при створенні треку (POST /api/tracks)
+    [Authorize]
+    [HttpPost]
+    public async Task<ActionResult<AlbumResponseDto>> Create(
+        [FromBody] CreateAlbumRequestDto request,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.ArtistName))
+            return BadRequest(new { message = "Title and ArtistName are required." });
+
+        var title = request.Title.Trim();
+        var artistName = request.ArtistName.Trim();
+
+        var album = await _db.Albums.FirstOrDefaultAsync(a => a.Title == title && a.ArtistName == artistName, ct);
+        var created = album is null;
+        if (album is null)
+        {
+            album = new Album
+            {
+                Id = Guid.NewGuid(),
+                Title = title,
+                ArtistName = artistName,
+                CoverImageUrl = string.IsNullOrWhiteSpace(request.CoverImageUrl) ? null : request.CoverImageUrl.Trim(),
+                ReleaseDate = DateTime.UtcNow,
+            };
+            _db.Albums.Add(album);
+            await _db.SaveChangesAsync(ct);
+        }
+        else if (string.IsNullOrWhiteSpace(album.CoverImageUrl) && !string.IsNullOrWhiteSpace(request.CoverImageUrl))
+        {
+            // Альбом без обкладинки отримує обкладинку першого треку, який її має
+            album.CoverImageUrl = request.CoverImageUrl.Trim();
+            await _db.SaveChangesAsync(ct);
+        }
+
+        var dto = new AlbumResponseDto
+        {
+            Id = album.Id,
+            Title = album.Title,
+            ArtistName = album.ArtistName,
+            CoverImageUrl = album.CoverImageUrl,
+            CreatedAt = album.ReleaseDate,
+        };
+
+        return created ? StatusCode(StatusCodes.Status201Created, dto) : Ok(dto);
+    }
+
     [HttpGet("{albumName}/tracks")]
     public async Task<ActionResult<AlbumWithTracksResponseDto>> GetAlbumTracks(string albumName, CancellationToken ct = default)
     {
@@ -93,7 +142,8 @@ public sealed class AlbumsController : ControllerBase
         }
 
         HashSet<Guid>? likedIds = null;
-        var userIdValue = HttpContext.User.FindFirst("userId")?.Value;
+        // HttpContext може бути null (наприклад, у юніт-тестах без ControllerContext)
+        var userIdValue = HttpContext?.User?.FindFirst("userId")?.Value;
         if (Guid.TryParse(userIdValue, out var uid))
         {
             likedIds = await _db.UserLikedTracks.AsNoTracking()

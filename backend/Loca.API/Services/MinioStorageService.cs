@@ -64,7 +64,7 @@ public sealed class MinioStorageService : Loca.API.Interfaces.IStorageService
                 ContinuationToken = continuationToken,
             }, ct);
 
-            keys.AddRange(response.S3Objects
+            keys.AddRange((response.S3Objects ?? [])
                 .Where(obj => !string.IsNullOrWhiteSpace(obj.Key))
                 .Select(obj => obj.Key));
 

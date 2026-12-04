@@ -1,4 +1,4 @@
-import { ChevronLeft, MoreVertical, Play, Shuffle, Heart, Plus, Download, Share2, Clock, Sparkles, MessageCircle } from 'lucide-react';
+import { ChevronLeft, MoreVertical, Play, Shuffle, Clock, Sparkles, MessageCircle } from 'lucide-react';
 import { Link, useParams, useNavigate } from 'react-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ImageWithFallback } from './components/figma/ImageWithFallback';
@@ -11,7 +11,6 @@ export default function Album() {
   const { albumName } = useParams();
   const navigate = useNavigate();
   const { setContextQueue } = useAudioStore();
-  const [isLiked, setIsLiked] = useState(false);
   const [album, setAlbum] = useState<AlbumDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

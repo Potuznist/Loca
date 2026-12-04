@@ -1,6 +1,7 @@
-import { ArrowLeft, Lock, Eye, EyeOff, Save } from 'lucide-react';
+import { ArrowLeft, Lock, Eye, EyeOff, Save, Loader2, CheckCircle2 } from 'lucide-react';
 import { Link } from 'react-router';
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
+import { changePassword } from './services/users';
 
 export default function ChangePassword() {
   const [currentPassword, setCurrentPassword] = useState('');
@@ -9,6 +10,46 @@ export default function ChangePassword() {
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    setSuccess(false);
+
+    if (!currentPassword || !newPassword) {
+      setError('Заповніть усі поля.');
+      return;
+    }
+    // Має збігатися з серверною перевіркою (мінімум 8 символів, як і при вході)
+    if (newPassword.length < 8) {
+      setError('Новий пароль має містити щонайменше 8 символів.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError('Паролі не збігаються.');
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setError('Новий пароль має відрізнятися від поточного.');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      await changePassword({ currentPassword, newPassword });
+      setSuccess(true);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не вдалося змінити пароль.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-[#0a0a0a] via-[#0f0f0f] to-[#0a0a0a] pb-8">
@@ -23,12 +64,12 @@ export default function ChangePassword() {
       </div>
 
       {/* Content */}
-      <div className="px-4 mt-6 space-y-6">
+      <form onSubmit={handleSubmit} className="px-4 mt-6 space-y-6">
 
         {/* Info Message */}
         <div className="px-4 py-3 rounded-xl bg-purple-900/20 border border-purple-500/20">
           <p className="text-[12px] text-gray-300 leading-relaxed">
-            Пароль повинен містити мінімум 8 символів, включаючи великі та малі літери, цифри та спеціальні символи.
+            Пароль повинен містити мінімум 8 символів. Рекомендуємо використовувати великі та малі літери, цифри та спеціальні символи.
           </p>
         </div>
 
@@ -48,6 +89,7 @@ export default function ChangePassword() {
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 className="w-full pl-12 pr-12 py-3 rounded-xl bg-white/5 border border-white/10 text-[15px] text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500/50 transition-all"
                 placeholder="Введіть поточний пароль"
+                autoComplete="current-password"
               />
               <button
                 type="button"
@@ -72,6 +114,7 @@ export default function ChangePassword() {
                 onChange={(e) => setNewPassword(e.target.value)}
                 className="w-full pl-12 pr-12 py-3 rounded-xl bg-white/5 border border-white/10 text-[15px] text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500/50 transition-all"
                 placeholder="Введіть новий пароль"
+                autoComplete="new-password"
               />
               <button
                 type="button"
@@ -96,6 +139,7 @@ export default function ChangePassword() {
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 className="w-full pl-12 pr-12 py-3 rounded-xl bg-white/5 border border-white/10 text-[15px] text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500/50 transition-all"
                 placeholder="Повторіть новий пароль"
+                autoComplete="new-password"
               />
               <button
                 type="button"
@@ -109,11 +153,27 @@ export default function ChangePassword() {
 
         </div>
 
+        {error && (
+          <div className="px-4 py-3 rounded-xl bg-red-900/20 border border-red-500/30 text-[13px] text-red-300">
+            {error}
+          </div>
+        )}
+        {success && (
+          <div className="px-4 py-3 rounded-xl bg-green-900/20 border border-green-500/30 text-[13px] text-green-300 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4" />
+            Пароль успішно змінено.
+          </div>
+        )}
+
         {/* Save Button */}
-        <Link to="/settings" className="w-full py-4 rounded-xl bg-gradient-to-r from-purple-600 to-purple-500 text-white font-semibold text-[15px] flex items-center justify-center gap-2 hover:from-purple-700 hover:to-purple-600 transition-all shadow-lg shadow-purple-500/30">
-          <Save className="w-5 h-5" />
+        <button
+          type="submit"
+          disabled={isSaving}
+          className="w-full py-4 rounded-xl bg-gradient-to-r from-purple-600 to-purple-500 text-white font-semibold text-[15px] flex items-center justify-center gap-2 hover:from-purple-700 hover:to-purple-600 transition-all shadow-lg shadow-purple-500/30 disabled:opacity-60"
+        >
+          {isSaving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
           Зберегти пароль
-        </Link>
+        </button>
 
         {/* Security Tips */}
         <div className="mt-8 space-y-3">
@@ -134,7 +194,7 @@ export default function ChangePassword() {
           </div>
         </div>
 
-      </div>
+      </form>
     </div>
   );
 }

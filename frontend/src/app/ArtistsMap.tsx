@@ -46,6 +46,28 @@ const CITY_COORDS: Record<string, [number, number]> = {
   'Маріуполь':        [47.0956, 37.5417],
 };
 
+// Геокодер на бекенді повертає англійські назви міст (наприклад "Kyiv"),
+// тому додаємо англійські відповідники до українських ключів.
+const CITY_ALIASES: Record<string, string> = {
+  kyiv: 'Київ', kiev: 'Київ', lviv: 'Львів', kharkiv: 'Харків', odesa: 'Одеса', odessa: 'Одеса',
+  dnipro: 'Дніпро', zaporizhzhia: 'Запоріжжя', vinnytsia: 'Вінниця', poltava: 'Полтава',
+  chernivtsi: 'Чернівці', cherkasy: 'Черкаси', sumy: 'Суми', zhytomyr: 'Житомир', rivne: 'Рівне',
+  'ivano-frankivsk': 'Івано-Франківськ', ternopil: 'Тернопіль', lutsk: 'Луцьк',
+  khmelnytskyi: 'Хмельницький', kherson: 'Херсон', mykolaiv: 'Миколаїв', uzhhorod: 'Ужгород',
+  kropyvnytskyi: 'Кропивницький', chernihiv: 'Чернігів', 'kryvyi rih': 'Кривий Ріг', mariupol: 'Маріуполь',
+};
+
+const CITY_COORDS_LOWER: Record<string, [number, number]> = Object.fromEntries(
+  Object.entries(CITY_COORDS).map(([name, coords]) => [name.toLowerCase(), coords]),
+);
+
+function getCityCoords(locationName: string | null | undefined): [number, number] | undefined {
+  if (!locationName) return undefined;
+  const key = locationName.trim().toLowerCase();
+  const alias = CITY_ALIASES[key];
+  return alias ? CITY_COORDS[alias] : CITY_COORDS_LOWER[key];
+}
+
 function createArtistIcon(selected: boolean) {
   const size = selected ? 40 : 34;
   const glow = selected ? '0 0 16px rgba(147,51,234,0.9)' : '0 0 10px rgba(147,51,234,0.5)';
@@ -175,7 +197,7 @@ export default function ArtistsMap() {
         // Рахуємо кількість артистів по кожному місту
         const counts: Record<string, number> = {};
         for (const a of data) {
-          if (a.locationName in CITY_COORDS) {
+          if (getCityCoords(a.locationName)) {
             counts[a.locationName] = (counts[a.locationName] ?? 0) + 1;
           }
         }
@@ -187,10 +209,10 @@ export default function ArtistsMap() {
       .finally(() => setLoading(false));
   }, []);
 
-  const artistsWithCoords = artists.filter(a => a.locationName in CITY_COORDS);
+  const artistsWithCoords = artists.filter(a => getCityCoords(a.locationName));
 
   function getMarkerPos(artist: ArtistMapEntry): [number, number] {
-    const base = CITY_COORDS[artist.locationName];
+    const base = getCityCoords(artist.locationName)!;
     const total = cityCountRef.current[artist.locationName] ?? 1;
     const idx = cityIndexRef.current[artist.locationName] ?? 0;
     cityIndexRef.current[artist.locationName] = idx + 1;

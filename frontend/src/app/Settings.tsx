@@ -1,8 +1,9 @@
-import { ChevronLeft, ChevronRight, User as UserIcon, Music, Bell, Lock, Globe, Info, Volume2, Play, Trash2, LogOut, Smartphone } from 'lucide-react';
-import { Link } from 'react-router';
-import { ImageWithFallback } from './components/figma/ImageWithFallback';
-import { useState } from 'react';
+import { ChevronLeft, ChevronRight, User as UserIcon, Music, Bell, Lock, Globe, Play, Trash2, LogOut, Smartphone } from 'lucide-react';
+import { Link, useNavigate } from 'react-router';
+import { useEffect, useState } from 'react';
 import AuthActions from './components/AuthActions';
+import { useAuth } from './context/AuthContext';
+import { getProfile, type UserProfileDto } from './services/users';
 
 export default function Settings() {
   const [autoplay, setAutoplay] = useState(true);
@@ -12,6 +13,26 @@ export default function Settings() {
   const [emailNotifications, setEmailNotifications] = useState(true);
   const [cacheSize, setCacheSize] = useState('245 МБ');
   const [showCacheSuccess, setShowCacheSuccess] = useState(false);
+  const [profile, setProfile] = useState<UserProfileDto | null>(null);
+  const { user: authUser, logout } = useAuth();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    let cancelled = false;
+    getProfile()
+      .then((data) => {
+        if (!cancelled) setProfile(data);
+      })
+      .catch((err) => console.warn('Не вдалося завантажити профіль:', err));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login', { replace: true });
+  };
 
   const handleClearCache = () => {
     setCacheSize('0 МБ');
@@ -21,11 +42,11 @@ export default function Settings() {
     }, 3000);
   };
 
-  // User data
+  // Дані користувача з API
+  const email = profile?.email ?? authUser?.email ?? '';
   const user = {
-    name: 'Юрій Пелех',
-    email: 'yurii.pelech@gmail.com',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&h=200&fit=crop',
+    name: profile?.username || email.split('@')[0] || 'Користувач',
+    email,
   };
 
   // Settings sections
@@ -46,17 +67,10 @@ export default function Settings() {
     { id: 3, icon: Bell, label: 'Переглянути сповіщення', hasChevron: true, linkTo: '/notifications' },
   ];
 
-  const privacySettings = [
-    { id: 1, icon: Lock, label: 'Приватний режим', subtitle: 'Історія не зберігається', toggle: true, value: privateMode, onChange: setPrivateMode },
-    { id: 2, icon: Lock, label: 'Хто бачить мої плейлисти', subtitle: 'Лише я', hasChevron: true },
-    { id: 3, icon: Lock, label: 'Хто бачить мої спогади', subtitle: 'Друзі', hasChevron: true },
-  ];
-
   const otherSettings = [
     { id: 1, icon: Globe, label: 'Мова', subtitle: 'Українська', hasChevron: true, linkTo: '/languages' },
     { id: 2, icon: Trash2, label: 'Очистити кеш', subtitle: cacheSize, hasChevron: true, action: handleClearCache },
-    { id: 3, icon: LogOut, label: 'Вийти з акаунта', hasChevron: true, linkTo: '/' },
-    { id: 4, icon: Smartphone, label: 'Вийти з усіх пристроїв', hasChevron: true, linkTo: '/' },
+    { id: 3, icon: LogOut, label: 'Вийти з акаунта', hasChevron: true, action: handleLogout },
   ];
 
   const renderSettingItem = (item: any) => {
@@ -146,11 +160,9 @@ export default function Settings() {
         <div className="rounded-2xl bg-white/5 border border-white/10 overflow-hidden">
           <div className="w-full flex items-center gap-4 p-4">
             <div className="w-16 h-16 rounded-full overflow-hidden bg-gradient-to-br from-purple-500 to-purple-600 flex-shrink-0 border-2 border-white/10">
-              <ImageWithFallback
-                src={user.avatar}
-                alt={user.name}
-                className="w-full h-full object-cover"
-              />
+              <div className="w-full h-full flex items-center justify-center text-[24px] font-semibold text-white">
+                {user.name.charAt(0).toUpperCase()}
+              </div>
             </div>
             <div className="flex-1 min-w-0 text-left">
               <h2 className="text-[18px] font-semibold text-white mb-0.5">{user.name}</h2>

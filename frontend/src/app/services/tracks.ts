@@ -16,6 +16,7 @@ export type CreateTrackRequestDto = {
   locationName: string;
   storageFileKey: string;
   albumId: string;
+  legend?: string;
 };
 
 export interface DownloadUrlResponse {
@@ -93,4 +94,9 @@ export async function toggleTrackLike(trackId: string): Promise<TrackLikeToggleR
 
 export async function getLikedTracks(): Promise<LikedTracksCollection> {
   return apiRequest<LikedTracksCollection>(`/api/Tracks/liked`);
+}
+
+/** Треки, які завантажив поточний користувач. */
+export async function getMyTracks() {
+  return apiRequest<TrackResponseDto[]>('/api/tracks/mine');
 }

@@ -19,5 +19,10 @@ namespace Loca.API.DTOs
         public string ArtistName { get; set; } = string.Empty;
         public int Duration { get; set; }
         public string CoverImageUrl { get; set; } = string.Empty;
+        public string? StreamUrl { get; set; }
+        public string LocationName { get; set; } = string.Empty;
+        public Guid AlbumId { get; set; }
+        public bool IsLiked { get; set; }
+        public string? Legend { get; set; }
     }
 }

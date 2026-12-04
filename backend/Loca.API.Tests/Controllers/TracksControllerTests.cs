@@ -224,6 +224,231 @@ public sealed class TracksControllerTests
         p2.HasMore.Should().BeFalse();
     }
 
+    [Fact]
+    public async Task Delete_ShouldReturnForbid_WhenCallerIsNotOwner()
+    {
+        await using var db = CreateDbContext();
+        var track = new Track { Title = "T", ArtistName = "A", Duration = 10, StorageFileKey = "tracks/x.mp3", OwnerId = Guid.NewGuid() };
+        db.Tracks.Add(track);
+        await db.SaveChangesAsync();
+
+        var controller = CreateController(db);
+        controller.ControllerContext = BuildControllerContext(Guid.NewGuid().ToString());
+
+        var result = await controller.Delete(track.Id);
+
+        result.Should().BeOfType<ForbidResult>();
+        (await db.Tracks.CountAsync()).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Delete_ShouldReturnNoContent_WhenCallerIsOwner()
+    {
+        await using var db = CreateDbContext();
+        var ownerId = Guid.NewGuid();
+        var track = new Track { Title = "T", ArtistName = "A", Duration = 10, StorageFileKey = "tracks/x.mp3", OwnerId = ownerId };
+        db.Tracks.Add(track);
+        await db.SaveChangesAsync();
+
+        var controller = CreateController(db);
+        controller.ControllerContext = BuildControllerContext(ownerId.ToString());
+
+        var result = await controller.Delete(track.Id);
+
+        result.Should().BeOfType<NoContentResult>();
+        (await db.Tracks.CountAsync()).Should().Be(0);
+        _mockStorage.Verify(s => s.DeleteObjectAsync("tracks/x.mp3", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Delete_ShouldRemoveEmptyAlbumAndItsCover()
+    {
+        await using var db = CreateDbContext();
+        var ownerId = Guid.NewGuid();
+        var album = new Album { Id = Guid.NewGuid(), Title = "Solo", ArtistName = "A", CoverImageUrl = "tracks/album.jpg" };
+        var track = new Track { Title = "T", ArtistName = "A", Duration = 10, StorageFileKey = "tracks/t.mp3", AlbumId = album.Id, OwnerId = ownerId };
+        db.Albums.Add(album);
+        db.Tracks.Add(track);
+        await db.SaveChangesAsync();
+
+        var controller = CreateController(db);
+        controller.ControllerContext = BuildControllerContext(ownerId.ToString());
+
+        await controller.Delete(track.Id);
+
+        (await db.Albums.CountAsync()).Should().Be(0);
+        _mockStorage.Verify(s => s.DeleteObjectAsync("tracks/album.jpg", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Delete_ShouldKeepAlbum_WhenOtherTracksRemain()
+    {
+        await using var db = CreateDbContext();
+        var ownerId = Guid.NewGuid();
+        var album = new Album { Id = Guid.NewGuid(), Title = "Duo", ArtistName = "A" };
+        var track = new Track { Title = "T1", ArtistName = "A", Duration = 10, StorageFileKey = "tracks/1.mp3", AlbumId = album.Id, OwnerId = ownerId };
+        db.Albums.Add(album);
+        db.Tracks.AddRange(track, new Track { Title = "T2", ArtistName = "A", Duration = 10, StorageFileKey = "tracks/2.mp3", AlbumId = album.Id });
+        await db.SaveChangesAsync();
+
+        var controller = CreateController(db);
+        controller.ControllerContext = BuildControllerContext(ownerId.ToString());
+
+        await controller.Delete(track.Id);
+
+        (await db.Albums.CountAsync()).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Delete_ShouldKeepStorageObject_WhenAnotherTrackUsesIt()
+    {
+        await using var db = CreateDbContext();
+        var ownerId = Guid.NewGuid();
+        var track = new Track { Title = "T", ArtistName = "A", Duration = 10, StorageFileKey = "tracks/a.mp3", CoverImageUrl = "tracks/cover.png", OwnerId = ownerId };
+        db.Tracks.AddRange(track, new Track { Title = "U", ArtistName = "A", Duration = 10, StorageFileKey = "tracks/b.mp3", CoverImageUrl = "tracks/cover.png" });
+        await db.SaveChangesAsync();
+
+        var controller = CreateController(db);
+        controller.ControllerContext = BuildControllerContext(ownerId.ToString());
+
+        await controller.Delete(track.Id);
+
+        _mockStorage.Verify(s => s.DeleteObjectAsync("tracks/a.mp3", It.IsAny<CancellationToken>()), Times.Once);
+        _mockStorage.Verify(s => s.DeleteObjectAsync("tracks/cover.png", It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Create_ShouldSetOwnerAndAlbumName_AndTolerateNullLocation()
+    {
+        await using var db = CreateDbContext();
+        var album = new Album { Id = Guid.NewGuid(), Title = "My Album", ArtistName = "A" };
+        db.Albums.Add(album);
+        await db.SaveChangesAsync();
+
+        var userId = Guid.NewGuid();
+        var controller = CreateController(db);
+        controller.ControllerContext = BuildControllerContext(userId.ToString());
+
+        var result = await controller.Create(new CreateTrackRequestDto
+        {
+            Title = "Song",
+            ArtistName = "A",
+            StorageFileKey = "tracks/song.mp3",
+            AlbumId = album.Id,
+            Duration = 100,
+            LocationName = null,
+        });
+
+        result.Result.Should().BeOfType<CreatedAtActionResult>();
+        var saved = await db.Tracks.SingleAsync();
+        saved.OwnerId.Should().Be(userId);
+        saved.AlbumName.Should().Be("My Album");
+        saved.LocationName.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("covers/../secret.mp3")]
+    [InlineData("other/song.mp3")]
+    [InlineData("tracks/../x.mp3")]
+    public async Task Create_ShouldRejectForeignStorageKeys(string key)
+    {
+        await using var db = CreateDbContext();
+        var album = new Album { Id = Guid.NewGuid(), Title = "Al", ArtistName = "A" };
+        db.Albums.Add(album);
+        await db.SaveChangesAsync();
+
+        var controller = CreateController(db);
+        controller.ControllerContext = BuildControllerContext(Guid.NewGuid().ToString());
+
+        var result = await controller.Create(new CreateTrackRequestDto
+        {
+            Title = "Song", ArtistName = "A", StorageFileKey = key, AlbumId = album.Id, Duration = 100,
+        });
+
+        result.Result.Should().BeOfType<BadRequestObjectResult>();
+        (await db.Tracks.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Create_ShouldReturnConflict_WhenKeyAlreadyUsed()
+    {
+        await using var db = CreateDbContext();
+        var album = new Album { Id = Guid.NewGuid(), Title = "Al", ArtistName = "A" };
+        db.Albums.Add(album);
+        db.Tracks.Add(new Track { Title = "Old", ArtistName = "A", Duration = 5, StorageFileKey = "tracks/dup.mp3", AlbumId = album.Id });
+        await db.SaveChangesAsync();
+
+        var controller = CreateController(db);
+        controller.ControllerContext = BuildControllerContext(Guid.NewGuid().ToString());
+
+        var result = await controller.Create(new CreateTrackRequestDto
+        {
+            Title = "Song", ArtistName = "A", StorageFileKey = "tracks/dup.mp3", AlbumId = album.Id, Duration = 100,
+        });
+
+        result.Result.Should().BeOfType<ConflictObjectResult>();
+    }
+
+    [Fact]
+    public async Task GetMine_ShouldReturnOnlyOwnedTracks()
+    {
+        await using var db = CreateDbContext();
+        var me = Guid.NewGuid();
+        db.Tracks.AddRange(
+            new Track { Title = "Mine", ArtistName = "A", Duration = 5, StorageFileKey = "tracks/a.mp3", OwnerId = me },
+            new Track { Title = "Theirs", ArtistName = "B", Duration = 5, StorageFileKey = "tracks/b.mp3", OwnerId = Guid.NewGuid() },
+            new Track { Title = "Seed", ArtistName = "C", Duration = 5, StorageFileKey = "tracks/c.mp3" });
+        await db.SaveChangesAsync();
+
+        var controller = CreateController(db);
+        controller.ControllerContext = BuildControllerContext(me.ToString());
+
+        var result = await controller.GetMine();
+
+        var ok = result.Result.Should().BeOfType<OkObjectResult>().Subject;
+        var tracks = ok.Value.Should().BeAssignableTo<IReadOnlyList<TrackResponseDto>>().Subject;
+        tracks.Should().ContainSingle().Which.Title.Should().Be("Mine");
+    }
+
+    [Fact]
+    public async Task Sync_ShouldNotImportSongsThatAlreadyExist()
+    {
+        await using var db = CreateDbContext();
+        var album = new Album { Id = Guid.NewGuid(), Title = "Al", ArtistName = "Unknown Artist" };
+        db.Albums.Add(album);
+        db.Tracks.Add(new Track { Title = "Song", ArtistName = "Unknown Artist", Duration = 5, StorageFileKey = "tracks/orig_Band - Song.mp3", AlbumId = album.Id });
+        await db.SaveChangesAsync();
+
+        _mockStorage.Setup(s => s.ListObjectKeysAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[]
+            {
+                "tracks/orig_Band - Song.mp3",
+                "tracks/copy_Band - Song.mp3",   // стара копія вже відомої пісні
+                "tracks/n1_Band - New.mp3",
+                "tracks/n2_Band - New.mp3",      // дві копії нової пісні — імпортуємо одну
+            });
+
+        var controller = CreateController(db);
+        controller.ControllerContext = BuildControllerContext(Guid.NewGuid().ToString());
+
+        await controller.SyncFromStorage();
+
+        var titles = await db.Tracks.Select(t => t.Title).ToListAsync();
+        titles.Should().BeEquivalentTo(new[] { "Song", "New" });
+    }
+
+    [Fact]
+    public async Task GetMine_ShouldReturnUnauthorized_WithoutUser()
+    {
+        await using var db = CreateDbContext();
+        var controller = CreateController(db);
+        controller.ControllerContext = BuildControllerContext(null);
+
+        var result = await controller.GetMine();
+
+        result.Result.Should().BeOfType<UnauthorizedResult>();
+    }
+
     private TracksController CreateController(ApplicationDbContext db) =>
         new(db, _mockStorage.Object);
 

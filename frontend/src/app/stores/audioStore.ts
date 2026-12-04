@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { Track } from '../types';
+import type { Track } from '../types';
 import { getTrack } from '../services/tracks';
 
 export interface AudioState {
@@ -56,70 +56,48 @@ export const useAudioStore = create<AudioState>()(
       setAudioElement: (element) => set({ audioElement: element }),
 
       setContextQueue: async (tracks: Track[], startIndex: number) => {
-        const state = get();
-        const audio = state.audioElement;
-        if (!audio) return;
-
         const trackToPlay = tracks[startIndex];
-        const streamUrl = (trackToPlay as any).streamUrl;
-
-        if (state.currentTrack?.id !== trackToPlay.id) {
-          audio.pause();
-          audio.currentTime = 0;
-        }
-
-        if (streamUrl && audio.src !== streamUrl) {
-          audio.src = streamUrl;
-        }
-
-        set({
-          currentTrack: trackToPlay,
-          currentPlaylist: tracks,
-          currentIndex: startIndex,
-          isPlaying: true,
-          duration: trackToPlay.duration || 0,
-          currentTime: 0,
-        });
-
-        await playAudioSafely(audio);
+        if (!trackToPlay) return;
+        await loadAndPlay(trackToPlay, tracks, startIndex, { refresh: !trackToPlay.streamUrl });
       },
 
       play: async (track: Track, streamUrl?: string) => {
-        const state = get();
-        const audio = state.audioElement;
-        if (!audio) return;
-
-        let urlToUse = streamUrl || (track as any).streamUrl;
-        if (urlToUse && audio.src !== urlToUse) {
-          audio.src = urlToUse;
-        }
-
-        set({
-          currentTrack: track,
-          currentPlaylist: [track],
-          currentIndex: 0,
-          isPlaying: true,
-          duration: track.duration || 0,
-          currentTime: 0,
-        });
-
-        await playAudioSafely(audio);
+        const withUrl = streamUrl ? { ...track, streamUrl } : track;
+        await loadAndPlay(withUrl, [withUrl], 0, { refresh: !withUrl.streamUrl });
       },
 
       playNext: async () => {
         const state = get();
-        if (state.currentPlaylist.length === 0) return;
-        let nextIndex = state.currentIndex + 1;
-        if (nextIndex >= state.currentPlaylist.length) nextIndex = 0;
-        await playTrackFromContext(state.currentPlaylist[nextIndex], state.currentPlaylist, nextIndex);
+        const { currentPlaylist, currentIndex } = state;
+        if (currentPlaylist.length === 0) return;
+
+        let nextIndex: number;
+        if (state.isShuffleEnabled && currentPlaylist.length > 1) {
+          // Випадковий трек, відмінний від поточного
+          do {
+            nextIndex = Math.floor(Math.random() * currentPlaylist.length);
+          } while (nextIndex === currentIndex);
+        } else {
+          nextIndex = (currentIndex + 1) % currentPlaylist.length;
+        }
+
+        // Посилання у черзі могли протермінуватися (presigned URL живе 60 хв) — оновлюємо
+        await loadAndPlay(currentPlaylist[nextIndex], currentPlaylist, nextIndex, { refresh: true });
       },
 
       playPrevious: async () => {
         const state = get();
-        if (state.currentPlaylist.length === 0) return;
-        let prevIndex = state.currentIndex - 1;
-        if (prevIndex < 0) prevIndex = state.currentPlaylist.length - 1;
-        await playTrackFromContext(state.currentPlaylist[prevIndex], state.currentPlaylist, prevIndex);
+        const { currentPlaylist, currentIndex } = state;
+        if (currentPlaylist.length === 0) return;
+
+        // Якщо трек грає понад 3 секунди — повертаємося на його початок
+        if (state.audioElement && state.audioElement.currentTime > 3) {
+          state.seek(0);
+          return;
+        }
+
+        const prevIndex = currentIndex - 1 < 0 ? currentPlaylist.length - 1 : currentIndex - 1;
+        await loadAndPlay(currentPlaylist[prevIndex], currentPlaylist, prevIndex, { refresh: true });
       },
 
       toggleShuffle: () => set((state) => ({ isShuffleEnabled: !state.isShuffleEnabled })),
@@ -131,9 +109,19 @@ export const useAudioStore = create<AudioState>()(
       },
       togglePlay: () => {
         const state = get();
-        if (state.isPlaying) state.pause();
-        else state.audioElement?.play();
-        set({ isPlaying: !state.isPlaying });
+        const audio = state.audioElement;
+        if (!audio) return;
+
+        if (state.isPlaying) {
+          state.pause();
+          return;
+        }
+
+        // Нічого не завантажено — нема чого відтворювати
+        if (!audio.src || !state.currentTrack) return;
+
+        // Стан isPlaying оновлюють події 'play'/'pause' аудіоелемента
+        void playAudioSafely(audio);
       },
       toggleRepeat: () => set((state) => ({ isRepeating: !state.isRepeating })),
       seek: (time: number) => {
@@ -174,18 +162,65 @@ export const useAudioStore = create<AudioState>()(
   )
 );
 
-async function playTrackFromContext(track: Track, currentPlaylist: Track[], currentIndex: number): Promise<void> {
-  const state = useAudioStore.getState();
-  if (!state.audioElement) return;
-  state.audioElement.src = (track as any).streamUrl;
-  useAudioStore.setState({ currentTrack: track, currentPlaylist, currentIndex, isPlaying: true });
-  await playAudioSafely(state.audioElement);
+/**
+ * Завантажує трек у глобальний аудіоелемент і запускає відтворення.
+ * Якщо streamUrl відсутній або може бути протермінованим — бере свіже посилання з API.
+ */
+async function loadAndPlay(
+  track: Track,
+  playlist: Track[],
+  index: number,
+  options: { refresh: boolean },
+): Promise<void> {
+  const audio = useAudioStore.getState().audioElement;
+  if (!audio || !track) return;
+
+  let trackToPlay = track;
+  if (options.refresh) {
+    try {
+      const fresh = await getTrack(track.id);
+      trackToPlay = { ...track, ...fresh };
+    } catch (err) {
+      console.warn('Не вдалося оновити посилання на трек:', err);
+    }
+  }
+
+  const streamUrl = trackToPlay.streamUrl;
+  if (!streamUrl) {
+    // Без посилання не відтворюємо, щоб не грав попередній трек під чужою назвою
+    console.error('Трек не має посилання для відтворення:', trackToPlay.id);
+    audio.pause();
+    useAudioStore.setState({ isPlaying: false });
+    return;
+  }
+
+  const updatedPlaylist = playlist.map((t, i) => (i === index ? trackToPlay : t));
+
+  if (audio.src !== streamUrl) {
+    audio.pause();
+    audio.src = streamUrl;
+    audio.currentTime = 0;
+  }
+
+  useAudioStore.setState({
+    currentTrack: trackToPlay,
+    currentPlaylist: updatedPlaylist,
+    currentIndex: index,
+    duration: trackToPlay.duration || 0,
+    currentTime: audio.currentTime,
+  });
+
+  await playAudioSafely(audio);
 }
 
 async function playAudioSafely(audio: HTMLMediaElement): Promise<void> {
   try {
     await audio.play();
   } catch (err) {
-    console.error("Помилка відтворення:", err);
+    // AbortError виникає, коли src змінився під час завантаження — це нормально
+    if (!(err instanceof DOMException && err.name === 'AbortError')) {
+      console.error('Помилка відтворення:', err);
+    }
+    useAudioStore.setState({ isPlaying: !audio.paused });
   }
 }

@@ -149,6 +149,9 @@ namespace Loca.API.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("StorageFileKey")
                         .IsRequired()
                         .HasColumnType("text");
@@ -160,6 +163,8 @@ namespace Loca.API.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AlbumId");
+
+                    b.HasIndex("OwnerId");
 
                     b.ToTable("Tracks");
                 });
@@ -264,7 +269,14 @@ namespace Loca.API.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("Loca.API.Models.User", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Album");
+
+                    b.Navigation("Owner");
                 });
 
             modelBuilder.Entity("Loca.API.Models.UserLikedTrack", b =>

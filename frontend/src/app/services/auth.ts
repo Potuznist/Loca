@@ -13,7 +13,9 @@ type LoginRequest = {
   password: string;
 };
 
-type RegisterRequest = LoginRequest;
+type RegisterRequest = LoginRequest & {
+  name?: string;
+};
 
 export async function login(payload: LoginRequest) {
   const response = await apiRequest<AuthSuccessResponse>('/api/Auth/login', {
@@ -33,5 +35,5 @@ export async function register(payload: RegisterRequest) {
 
 export async function registerAndLogin(payload: RegisterRequest) {
   await register(payload);
-  return login(payload);
+  return login({ email: payload.email, password: payload.password });
 }

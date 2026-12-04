@@ -61,6 +61,33 @@ public sealed class AlbumsControllerTests
         album.Tracks.Should().HaveCount(2);
     }
 
+    [Fact]
+    public async Task Create_ShouldPersistAlbumAndReturnRealId()
+    {
+        await using var db = CreateDbContext();
+        var controller = CreateController(db);
+
+        var result = await controller.Create(new CreateAlbumRequestDto { Title = " New ", ArtistName = "Artist" });
+
+        var created = result.Result.Should().BeOfType<ObjectResult>().Subject;
+        created.StatusCode.Should().Be(201);
+        var dto = created.Value.Should().BeOfType<AlbumResponseDto>().Subject;
+        var stored = await db.Albums.SingleAsync();
+        dto.Id.Should().Be(stored.Id);
+        stored.Title.Should().Be("New");
+    }
+
+    [Fact]
+    public async Task Create_ShouldReturnBadRequest_WhenTitleMissing()
+    {
+        await using var db = CreateDbContext();
+        var controller = CreateController(db);
+
+        var result = await controller.Create(new CreateAlbumRequestDto { Title = "", ArtistName = "Artist" });
+
+        result.Result.Should().BeOfType<BadRequestObjectResult>();
+    }
+
     private AlbumsController CreateController(ApplicationDbContext db) => new(db, _mockStorage.Object);
 
     private static ApplicationDbContext CreateDbContext()

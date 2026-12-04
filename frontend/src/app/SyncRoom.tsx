@@ -1,11 +1,11 @@
-import { ChevronLeft, MoreVertical, Play, Pause, SkipBack, SkipForward, Share2, Heart, Smile, Music, Radio } from 'lucide-react';
+import { ChevronLeft, MoreVertical, Play, Pause, SkipBack, SkipForward, Share2, Smile, Music, Radio } from 'lucide-react';
 import { Link } from 'react-router';
 import { ImageWithFallback } from './components/figma/ImageWithFallback';
 import { useState } from 'react';
 
 export default function SyncRoom() {
   const [isPlaying, setIsPlaying] = useState(true);
-  const [progress, setProgress] = useState(45);
+  const [progress] = useState(45);
 
   // Mock data for room participants
   const participants = [
