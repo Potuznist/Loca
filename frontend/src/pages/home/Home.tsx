@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { getAlbums, type AlbumResponseDto } from '@/services/albums';
 import { getNearbyTracks, getRandomTrack, getTrack, getFeaturedLegends, type TrackResponseDto } from '@/services/tracks';
 import { getMemoriesCarousel, type MemoryCarouselItemDto } from '@/services/memories';
+import { getProfile } from '@/services/users';
 import { useAuth } from '@/context/AuthContext';
 import { useAudioStore } from '@/stores/audioStore';
 import AlbumsSection from './sections/AlbumsSection';
@@ -24,6 +25,7 @@ export default function Home() {
   const [legends, setLegends] = useState<TrackResponseDto[]>([]);
   const [selectedLegendTrack, setSelectedLegendTrack] = useState<TrackResponseDto | null>(null);
   const [carouselItems, setCarouselItems] = useState<MemoryCarouselItemDto[]>([]);
+  const [city, setCity] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,6 +41,13 @@ export default function Home() {
         setError('Не вдалося завантажити дані');
       })
       .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    // Місто для банера; без профілю показуємо нейтральний текст
+    getProfile()
+      .then((profile) => setCity(profile.city ?? null))
+      .catch((err) => console.error('Failed to load profile:', err));
   }, []);
 
   useEffect(() => {
@@ -109,7 +118,7 @@ export default function Home() {
       </div>
 
       <div className="px-4 space-y-8 mt-6">
-        <HomeHero />
+        <HomeHero city={city} />
         <RandomSongButton onPlay={() => void handleRandomSong()} />
         <NewTracksSection tracks={nearbyTracks} error={error} onPlay={(track) => void handlePlayTrack(track)} />
 

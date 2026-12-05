@@ -2,7 +2,12 @@ import { ChevronRight, Flame, Play } from 'lucide-react';
 import { Link } from 'react-router';
 
 /** Банер локальних новинок і вхід у стрічку місцевих артистів. */
-export default function HomeHero() {
+interface HomeHeroProps {
+  /** Місто користувача з профілю; null — ще не обране */
+  city: string | null;
+}
+
+export default function HomeHero({ city }: Readonly<HomeHeroProps>) {
   return (
     <>
       <div className="relative h-[200px] rounded-3xl overflow-hidden bg-gradient-to-br from-purple-900/40 via-purple-800/30 to-purple-950/40 border border-purple-500/20">
@@ -10,7 +15,7 @@ export default function HomeHero() {
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
         <div className="relative h-full flex flex-col justify-end p-6">
           <h3 className="text-[24px] font-semibold text-white mb-2">Локальні новинки</h3>
-          <p className="text-[13px] text-gray-300 mb-4">Нові треки від артистів Львова</p>
+          <p className="text-[13px] text-gray-300 mb-4">{city ? `Нові треки від артистів міста ${city}` : 'Нові треки від місцевих артистів'}</p>
           <Link to="/local-news">
             <button type="button" className="w-32 h-10 rounded-full bg-gradient-to-r from-purple-600 to-purple-500 hover:from-purple-500 hover:to-purple-400 flex items-center justify-center gap-2 shadow-lg shadow-purple-500/30 transition-all duration-200 hover:scale-[1.05]">
               <Play className="w-4 h-4 text-white fill-white" />
