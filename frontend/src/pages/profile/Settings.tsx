@@ -217,7 +217,7 @@ export default function Settings() {
         {/* App Version Footer */}
         <div className="text-center py-6">
           <p className="text-[12px] text-gray-500 mb-1">Loca Music</p>
-          <p className="text-[11px] text-gray-600">Версія 2.4.1 (Build 1205)</p>
+          <p className="text-[11px] text-gray-600">Версія {__APP_VERSION__}</p>
           <p className="text-[11px] text-gray-600 mt-2">© 2026 Loca. Усі права захищено.</p>
         </div>
       </div>
