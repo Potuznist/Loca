@@ -53,7 +53,9 @@ export default function EditProfile() {
       });
       navigate('/profile');
     } catch (err) {
-      setError(err instanceof ApiError || err instanceof Error ? err.message : 'Не вдалося зберегти зміни.');
+      // Помилка валідації (400) — показуємо конкретне поле, а не загальний заголовок
+      const validationMessage = err instanceof ApiError ? Object.values(err.details.errors ?? {}).flat()[0] : undefined;
+      setError(validationMessage ?? (err instanceof Error ? err.message : 'Не вдалося зберегти зміни.'));
     } finally {
       setIsSaving(false);
     }

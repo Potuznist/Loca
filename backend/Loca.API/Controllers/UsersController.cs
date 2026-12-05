@@ -3,7 +3,6 @@ using Loca.API.Extensions;
 using Loca.API.DTOs;
 using Loca.API.Interfaces;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,16 +14,16 @@ namespace Loca.API.Controllers;
 public sealed class UsersController : ControllerBase
 {
     private readonly ApplicationDbContext _db;
-    private readonly IPasswordHasher<Loca.API.Models.User> _passwordHasher;
+    private readonly IPasswordService _passwords;
     private readonly IGeocodingService _geocoding;
 
     public UsersController(
         ApplicationDbContext db,
-        IPasswordHasher<Loca.API.Models.User> passwordHasher,
+        IPasswordService passwords,
         IGeocodingService geocoding)
     {
         _db = db;
-        _passwordHasher = passwordHasher;
+        _passwords = passwords;
         _geocoding = geocoding;
     }
 
@@ -37,7 +36,6 @@ public sealed class UsersController : ControllerBase
 
         var user = await _db.Users
             .AsNoTracking()
-            .Include(u => u.UserLikedTracks)
             .FirstOrDefaultAsync(u => u.Id == userId, ct);
 
         if (user is null)
@@ -50,7 +48,7 @@ public sealed class UsersController : ControllerBase
             Username = user.Username,
             City = user.City,
             CreatedAt = user.CreatedAt,
-            LikedTracksCount = user.UserLikedTracks.Count,
+            LikedTracksCount = await CountLikedTracksAsync(user.Id, ct),
         });
     }
 
@@ -105,9 +103,7 @@ public sealed class UsersController : ControllerBase
             request.Longitude < -180 || request.Longitude > 180)
             return BadRequest(new { message = "Invalid coordinates." });
 
-        var user = await _db.Users
-            .Include(u => u.UserLikedTracks)
-            .FirstOrDefaultAsync(u => u.Id == userId, ct);
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
         if (user is null)
             return Unauthorized();
 
@@ -125,7 +121,7 @@ public sealed class UsersController : ControllerBase
             Username = user.Username,
             City = user.City,
             CreatedAt = user.CreatedAt,
-            LikedTracksCount = user.UserLikedTracks.Count,
+            LikedTracksCount = await CountLikedTracksAsync(user.Id, ct),
         });
     }
 
@@ -149,26 +145,15 @@ public sealed class UsersController : ControllerBase
         if (user is null)
             return Unauthorized();
 
-        if (!VerifyPassword(user, request.CurrentPassword))
+        if (!_passwords.Verify(user, request.CurrentPassword))
             return BadRequest(new { message = "Current password is incorrect." });
 
-        user.PasswordHash = _passwordHasher.HashPassword(user, request.NewPassword);
+        user.PasswordHash = _passwords.Hash(user, request.NewPassword);
         await _db.SaveChangesAsync(ct);
         return NoContent();
     }
 
-    private bool VerifyPassword(Loca.API.Models.User user, string password)
-    {
-        try
-        {
-            var result = _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, password);
-            if (result != PasswordVerificationResult.Failed)
-                return true;
-        }
-        catch (FormatException)
-        {
-        }
-
-        return user.PasswordHash.StartsWith("$2", StringComparison.Ordinal) && BCrypt.Net.BCrypt.Verify(password, user.PasswordHash);
-    }
+    // Рахує БД, а не завантажуємо всі лайки заради кількості
+    private Task<int> CountLikedTracksAsync(Guid userId, CancellationToken ct) =>
+        _db.UserLikedTracks.CountAsync(x => x.UserId == userId, ct);
 }

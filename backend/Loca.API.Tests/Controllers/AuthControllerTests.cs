@@ -1,3 +1,4 @@
+using Loca.API.Services;
 using FluentAssertions;
 using Loca.API.Controllers;
 using Loca.API.Data;
@@ -17,7 +18,7 @@ public sealed class AuthControllerTests
     {
         await using var db = CreateDbContext();
         var passwordHasher = new PasswordHasher<User>();
-        var controller = new AuthController(db, new FakeTokenService(), passwordHasher);
+        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(passwordHasher));
 
         var request = new UserRegisterRequestDto
         {
@@ -39,7 +40,7 @@ public sealed class AuthControllerTests
     }
 
     [Fact]
-    public async Task Register_ShouldReturnBadRequest_WhenEmailAlreadyExists()
+    public async Task Register_ShouldReturnConflict_WhenEmailAlreadyExists()
     {
         await using var db = CreateDbContext();
         db.Users.Add(new User
@@ -50,7 +51,7 @@ public sealed class AuthControllerTests
         });
         await db.SaveChangesAsync();
 
-        var controller = new AuthController(db, new FakeTokenService(), new PasswordHasher<User>());
+        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(new PasswordHasher<User>()));
         var request = new UserRegisterRequestDto
         {
             Email = " USER@EXAMPLE.COM ",
@@ -60,7 +61,7 @@ public sealed class AuthControllerTests
 
         var result = await controller.Register(request, CancellationToken.None);
 
-        result.Should().BeOfType<BadRequestObjectResult>();
+        result.Should().BeOfType<ConflictObjectResult>();
         db.Users.Should().HaveCount(1);
     }
 
@@ -68,7 +69,7 @@ public sealed class AuthControllerTests
     public async Task Login_ShouldReturnUnauthorized_WhenUserDoesNotExist()
     {
         await using var db = CreateDbContext();
-        var controller = new AuthController(db, new FakeTokenService(), new PasswordHasher<User>());
+        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(new PasswordHasher<User>()));
 
         var request = new UserLoginRequestDto
         {
@@ -95,7 +96,7 @@ public sealed class AuthControllerTests
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
-        var controller = new AuthController(db, new FakeTokenService(), passwordHasher);
+        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(passwordHasher));
         var request = new UserLoginRequestDto
         {
             Email = " user@example.com ",
@@ -121,7 +122,7 @@ public sealed class AuthControllerTests
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
-        var controller = new AuthController(db, new FakeTokenService(), passwordHasher);
+        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(passwordHasher));
         var request = new UserLoginRequestDto
         {
             Email = " USER@example.com ",
@@ -147,7 +148,7 @@ public sealed class AuthControllerTests
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
-        var controller = new AuthController(db, new FakeTokenService(), new PasswordHasher<User>());
+        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(new PasswordHasher<User>()));
         var request = new UserLoginRequestDto
         {
             Email = "user@example.com",
@@ -157,6 +158,12 @@ public sealed class AuthControllerTests
         var result = await controller.Login(request, CancellationToken.None);
 
         result.Should().BeOfType<OkObjectResult>();
+
+        // Після входу BCrypt-хеш збережено у форматі Identity
+        var stored = await db.Users.AsNoTracking().SingleAsync();
+        stored.PasswordHash.Should().NotStartWith("$2");
+        new PasswordHasher<User>().VerifyHashedPassword(stored, stored.PasswordHash, "Password123!")
+            .Should().Be(PasswordVerificationResult.Success);
     }
 
     private static ApplicationDbContext CreateDbContext()

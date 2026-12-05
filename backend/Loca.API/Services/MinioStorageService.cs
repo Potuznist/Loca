@@ -10,6 +10,7 @@ public sealed class MinioStorageService : Loca.API.Interfaces.IStorageService
     private readonly string _bucketName;
     private readonly TimeSpan _uploadTtl;
     private readonly TimeSpan _downloadTtl;
+    private readonly Protocol _protocol;
 
     public MinioStorageService(IAmazonS3 s3Client, IConfiguration configuration)
     {
@@ -18,9 +19,11 @@ public sealed class MinioStorageService : Loca.API.Interfaces.IStorageService
                       ?? throw new InvalidOperationException("MinIO:BucketName is not configured.");
         _uploadTtl = TimeSpan.FromMinutes(GetConfigValue(configuration, "MinIO:UploadUrlTtlMinutes", 15));
         _downloadTtl = TimeSpan.FromMinutes(GetConfigValue(configuration, "MinIO:DownloadUrlTtlMinutes", 60));
+        // Посилання мають ту ж схему, що й сам MinIO, інакше за HTTPS браузер їх заблокує
+        _protocol = MinioEndpoint.Read(configuration).UseSsl ? Protocol.HTTPS : Protocol.HTTP;
     }
 
-    public async Task<string> GenerateUploadUrlAsync(string fileName, string contentType, CancellationToken ct = default)
+    public Task<string> GenerateUploadUrlAsync(string fileName, string contentType, CancellationToken ct = default)
     {
         var key = $"tracks/{Guid.NewGuid():N}_{SanitizeFileName(fileName)}";
 
@@ -29,26 +32,27 @@ public sealed class MinioStorageService : Loca.API.Interfaces.IStorageService
             BucketName = _bucketName,
             Key = key,
             Verb = HttpVerb.PUT,
-            Protocol = Amazon.S3.Protocol.HTTP,
+            Protocol = _protocol,
             Expires = DateTime.UtcNow.Add(_uploadTtl),
             ContentType = contentType,
         };
 
-        return _s3Client.GetPreSignedURL(request);
+        // Підпис рахується локально, без запиту до MinIO
+        return Task.FromResult(_s3Client.GetPreSignedURL(request));
     }
 
-    public async Task<string> GenerateDownloadUrlAsync(string key, CancellationToken ct = default)
+    public Task<string> GenerateDownloadUrlAsync(string key, CancellationToken ct = default)
     {
         var request = new GetPreSignedUrlRequest
         {
             BucketName = _bucketName,
             Key = key,
             Verb = HttpVerb.GET,
-            Protocol = Amazon.S3.Protocol.HTTP,
+            Protocol = _protocol,
             Expires = DateTime.UtcNow.Add(_downloadTtl),
         };
 
-        return _s3Client.GetPreSignedURL(request);
+        return Task.FromResult(_s3Client.GetPreSignedURL(request));
     }
 
     public async Task<IReadOnlyList<string>> ListObjectKeysAsync(CancellationToken ct = default)
@@ -73,20 +77,6 @@ public sealed class MinioStorageService : Loca.API.Interfaces.IStorageService
         while (!string.IsNullOrWhiteSpace(continuationToken));
 
         return keys;
-    }
-
-    public Task<string> GeneratePresignedUrl(string storageFileKey)
-    {
-        var request = new GetPreSignedUrlRequest
-        {
-            BucketName = _bucketName,
-            Key = storageFileKey,
-            Verb = HttpVerb.GET,
-            Protocol = Amazon.S3.Protocol.HTTP,
-            Expires = DateTime.UtcNow.Add(_downloadTtl),
-        };
-
-        return Task.FromResult(_s3Client.GetPreSignedURL(request));
     }
 
     public async Task<(Stream Stream, string? ContentType, long? ContentLength)> GetObjectStreamAsync(string key, CancellationToken ct = default)

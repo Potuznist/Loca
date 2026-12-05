@@ -1,3 +1,4 @@
+using Loca.API.Services;
 using FluentAssertions;
 using Loca.API.Controllers;
 using Loca.API.Interfaces;
@@ -79,7 +80,7 @@ public sealed class UsersControllerTests
     }
 
     private UsersController CreateController(Loca.API.Data.ApplicationDbContext db, Guid userId) =>
-        new(db, _hasher, Mock.Of<IGeocodingService>())
+        new(db, new PasswordService(_hasher), Mock.Of<IGeocodingService>())
         {
             ControllerContext = TestHelpers.ContextFor(userId),
         };

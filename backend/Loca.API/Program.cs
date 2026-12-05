@@ -20,16 +20,12 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 builder.Services.AddSingleton<IAmazonS3>(_ =>
 {
     var cfg = builder.Configuration;
-    var endpoint = cfg["MinIO:Endpoint"] ?? "localhost:9000";
-    var normalizedEndpoint = endpoint
-        .Replace("https://", string.Empty, StringComparison.OrdinalIgnoreCase)
-        .Replace("http://", string.Empty, StringComparison.OrdinalIgnoreCase)
-        .Trim();
+    var (hostAndPort, useSsl) = MinioEndpoint.Read(cfg);
 
     var s3Config = new AmazonS3Config
     {
-        UseHttp = true,
-        ServiceURL = $"http://{normalizedEndpoint}",
+        UseHttp = !useSsl,
+        ServiceURL = $"{(useSsl ? "https" : "http")}://{hostAndPort}",
         ForcePathStyle = true,
         RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
         ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED,
@@ -45,6 +41,7 @@ builder.Services.AddScoped<Loca.API.Interfaces.ITrackSyncService, TrackSyncServi
 builder.Services.AddScoped<Loca.API.Interfaces.ITrackDtoMapper, TrackDtoMapper>();
 builder.Services.AddScoped<Microsoft.AspNetCore.Identity.IPasswordHasher<Loca.API.Models.User>,
     Microsoft.AspNetCore.Identity.PasswordHasher<Loca.API.Models.User>>();
+builder.Services.AddScoped<Loca.API.Interfaces.IPasswordService, PasswordService>();
 
 builder.Services.AddHttpClient<Loca.API.Interfaces.IGeocodingService, Loca.API.Services.NominatimGeocodingService>(client =>
 {
