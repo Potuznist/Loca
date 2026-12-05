@@ -414,7 +414,14 @@ public sealed class TracksController : ControllerBase
         if (link is not null)
         {
             _db.UserLikedTracks.Remove(link);
-            await _db.SaveChangesAsync(ct);
+            try
+            {
+                await _db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Паралельний запит уже прибрав лайк — результат той самий
+            }
             return Ok(new TrackLikeToggleResponseDto { IsLiked = false });
         }
 
@@ -423,7 +430,14 @@ public sealed class TracksController : ControllerBase
             UserId = userId,
             TrackId = id,
         });
-        await _db.SaveChangesAsync(ct);
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.IsUniqueViolation())
+        {
+            // Подвійний клік: паралельний запит уже поставив лайк — не віддаємо 500
+        }
         return Ok(new TrackLikeToggleResponseDto { IsLiked = true });
     }
 

@@ -166,6 +166,9 @@ namespace Loca.API.Migrations
 
                     b.HasIndex("OwnerId");
 
+                    b.HasIndex("StorageFileKey")
+                        .IsUnique();
+
                     b.ToTable("Tracks");
                 });
 
@@ -193,6 +196,9 @@ namespace Loca.API.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique();
 
                     b.ToTable("Users");
                 });

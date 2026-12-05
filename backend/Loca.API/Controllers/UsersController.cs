@@ -80,7 +80,15 @@ public sealed class UsersController : ControllerBase
         user.City = string.IsNullOrWhiteSpace(request.City) ? null : request.City.Trim();
         if (request.Username is not null)
             user.Username = string.IsNullOrWhiteSpace(request.Username) ? null : request.Username.Trim();
-        await _db.SaveChangesAsync(ct);
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.IsUniqueViolation())
+        {
+            // Email зайняли між перевіркою і збереженням
+            return Conflict(new { message = "Email already taken." });
+        }
         return NoContent();
     }
 

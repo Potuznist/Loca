@@ -52,7 +52,15 @@ public sealed class AuthController : ControllerBase
         user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);
 
         _db.Users.Add(user);
-        await _db.SaveChangesAsync(ct);
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.IsUniqueViolation())
+        {
+            // Одночасна реєстрація з тим самим email — спрацював унікальний індекс
+            return BadRequest(new { message = "Email already exists." });
+        }
 
         var token = _tokenService.GenerateToken(user);
         return Created(string.Empty, new { token });

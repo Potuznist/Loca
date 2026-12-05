@@ -22,8 +22,17 @@ namespace Loca.API.Data
         {
             base.OnModelCreating(modelBuilder);
 
+            // Унікальність email гарантує БД, а не лише перевірка AnyAsync (вона не захищає від одночасних запитів)
+            modelBuilder.Entity<User>(entity =>
+            {
+                entity.HasIndex(e => e.Email).IsUnique();
+            });
+
             modelBuilder.Entity<Track>(entity =>
             {
+                // Один файл у сховищі — один трек; також прискорює пошук за ключем
+                entity.HasIndex(e => e.StorageFileKey).IsUnique();
+
                 // Видалено HasConversion, оскільки властивість Duration вже є типом int
                 entity.Property(e => e.Duration)
                     .IsRequired();

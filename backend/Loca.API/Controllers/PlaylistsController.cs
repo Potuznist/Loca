@@ -233,7 +233,15 @@ namespace Loca.API.Controllers
                 AddedAt = DateTime.UtcNow,
             });
 
-            await _db.SaveChangesAsync(ct);
+            try
+            {
+                await _db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException ex) when (ex.IsUniqueViolation())
+            {
+                // Паралельний запит уже додав цей трек
+                return Conflict(new { message = "Track already in playlist" });
+            }
             return Ok();
         }
 
