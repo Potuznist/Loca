@@ -16,15 +16,18 @@ public sealed class AuthController : ControllerBase
     private readonly ApplicationDbContext _db;
     private readonly ITokenService _tokenService;
     private readonly IPasswordService _passwords;
+    private readonly IRefreshTokenService _refreshTokens;
 
     public AuthController(
         ApplicationDbContext db,
         ITokenService tokenService,
-        IPasswordService passwords)
+        IPasswordService passwords,
+        IRefreshTokenService refreshTokens)
     {
         _db = db;
         _tokenService = tokenService;
         _passwords = passwords;
+        _refreshTokens = refreshTokens;
     }
 
     [HttpPost("register")]
@@ -60,8 +63,7 @@ public sealed class AuthController : ControllerBase
             return Conflict(new { message = "Email already exists." });
         }
 
-        var token = _tokenService.GenerateToken(user);
-        return Created(string.Empty, new { token });
+        return Created(string.Empty, await IssueTokensAsync(user, ct));
     }
 
     [HttpPost("login")]
@@ -86,7 +88,40 @@ public sealed class AuthController : ControllerBase
         if (user.PasswordHash != oldHash)
             await _db.SaveChangesAsync(ct);
 
-        var token = _tokenService.GenerateToken(user);
-        return Ok(new { token });
+        return Ok(await IssueTokensAsync(user, ct));
     }
+
+    /// <summary>Обмінює refresh-токен на нову пару токенів (старий refresh-токен більше не діє).</summary>
+    [HttpPost("refresh")]
+    public async Task<IActionResult> Refresh(
+        [FromBody] RefreshTokenRequestDto request,
+        CancellationToken ct = default)
+    {
+        var rotated = await _refreshTokens.RotateAsync(request.RefreshToken, ct);
+        if (rotated is null)
+            return Unauthorized(new { message = "Invalid or expired refresh token." });
+
+        var (user, refreshToken) = rotated.Value;
+        return Ok(new AuthTokensResponseDto
+        {
+            Token = _tokenService.GenerateToken(user),
+            RefreshToken = refreshToken,
+        });
+    }
+
+    /// <summary>Вихід: відкликає refresh-токен цієї сесії. Access-токен доживає свої хвилини.</summary>
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout(
+        [FromBody] RefreshTokenRequestDto request,
+        CancellationToken ct = default)
+    {
+        await _refreshTokens.RevokeAsync(request.RefreshToken, ct);
+        return NoContent();
+    }
+
+    private async Task<AuthTokensResponseDto> IssueTokensAsync(User user, CancellationToken ct) => new()
+    {
+        Token = _tokenService.GenerateToken(user),
+        RefreshToken = await _refreshTokens.IssueAsync(user, ct),
+    };
 }

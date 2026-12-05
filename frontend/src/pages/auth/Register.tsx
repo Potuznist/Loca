@@ -33,7 +33,7 @@ export default function Register() {
 
     try {
       const response = await registerAndLogin({ email, password, name: name.trim() || undefined });
-      signIn(response.token);
+      signIn(response.token, response.refreshToken);
       navigate(fromPath, { replace: true });
     } catch (submitError) {
       if (submitError instanceof ApiError && submitError.details.errors) {

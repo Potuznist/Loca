@@ -1,4 +1,4 @@
-import { apiRequest } from './api';
+import { apiRequest, type AuthTokens } from './api';
 
 export type UserProfileDto = {
   id: string;
@@ -43,8 +43,9 @@ export async function updateLocation(payload: UpdateLocationRequestDto) {
   });
 }
 
+/** Після зміни пароля інші сесії завершуються, а ця отримує нову пару токенів. */
 export async function changePassword(payload: ChangePasswordRequestDto) {
-  return apiRequest<void>('/api/users/me/password', {
+  return apiRequest<AuthTokens>('/api/users/me/password', {
     method: 'PUT',
     body: JSON.stringify(payload),
   });

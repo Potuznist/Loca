@@ -1,12 +1,4 @@
-import { apiRequest } from './api';
-
-type AuthSuccessResponse = {
-  token: string;
-};
-
-type RegisterResponse = {
-  message: string;
-};
+import { apiRequest, type AuthTokens } from './api';
 
 type LoginRequest = {
   email: string;
@@ -18,7 +10,7 @@ type RegisterRequest = LoginRequest & {
 };
 
 export async function login(payload: LoginRequest) {
-  const response = await apiRequest<AuthSuccessResponse>('/api/Auth/login', {
+  const response = await apiRequest<AuthTokens>('/api/Auth/login', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
@@ -27,13 +19,13 @@ export async function login(payload: LoginRequest) {
 }
 
 export async function register(payload: RegisterRequest) {
-  return apiRequest<RegisterResponse>('/api/Auth/register', {
+  return apiRequest<AuthTokens>('/api/Auth/register', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
 }
 
+/** Реєстрація одразу повертає пару токенів — окремий вхід не потрібен. */
 export async function registerAndLogin(payload: RegisterRequest) {
-  await register(payload);
-  return login({ email: payload.email, password: payload.password });
+  return register(payload);
 }

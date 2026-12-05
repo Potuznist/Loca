@@ -15,15 +15,21 @@ public sealed class UsersController : ControllerBase
 {
     private readonly ApplicationDbContext _db;
     private readonly IPasswordService _passwords;
+    private readonly IRefreshTokenService _refreshTokens;
+    private readonly ITokenService _tokenService;
     private readonly IGeocodingService _geocoding;
 
     public UsersController(
         ApplicationDbContext db,
         IPasswordService passwords,
-        IGeocodingService geocoding)
+        IGeocodingService geocoding,
+        IRefreshTokenService refreshTokens,
+        ITokenService tokenService)
     {
         _db = db;
         _passwords = passwords;
+        _refreshTokens = refreshTokens;
+        _tokenService = tokenService;
         _geocoding = geocoding;
     }
 
@@ -150,7 +156,14 @@ public sealed class UsersController : ControllerBase
 
         user.PasswordHash = _passwords.Hash(user, request.NewPassword);
         await _db.SaveChangesAsync(ct);
-        return NoContent();
+
+        // Пароль змінено — завершуємо всі інші сесії, а цій видаємо нову пару токенів
+        await _refreshTokens.RevokeAllAsync(user.Id, ct);
+        return Ok(new AuthTokensResponseDto
+        {
+            Token = _tokenService.GenerateToken(user),
+            RefreshToken = await _refreshTokens.IssueAsync(user, ct),
+        });
     }
 
     // Рахує БД, а не завантажуємо всі лайки заради кількості

@@ -43,10 +43,32 @@ public sealed class UsersControllerTests
             NewPassword = "newpassword",
         });
 
-        result.Should().BeOfType<NoContentResult>();
+        // Нова пара токенів для поточної сесії
+        var ok = result.Should().BeOfType<OkObjectResult>().Subject;
+        var tokens = ok.Value.Should().BeOfType<AuthTokensResponseDto>().Subject;
+        tokens.Token.Should().Be("test-token");
+        tokens.RefreshToken.Should().NotBeNullOrWhiteSpace();
         var stored = await db.Users.SingleAsync();
         _hasher.VerifyHashedPassword(stored, stored.PasswordHash, "newpassword")
             .Should().NotBe(PasswordVerificationResult.Failed);
+    }
+
+    [Fact]
+    public async Task ChangePassword_ShouldRevokeOtherSessions()
+    {
+        await using var db = TestHelpers.CreateDbContext();
+        var user = await SeedUserAsync(db, "oldpassword");
+        var refreshTokens = TestHelpers.RefreshTokens(db);
+        var otherSession = await refreshTokens.IssueAsync(user);
+        var controller = CreateController(db, user.Id);
+
+        await controller.ChangePassword(new ChangePasswordRequestDto
+        {
+            CurrentPassword = "oldpassword",
+            NewPassword = "newpassword",
+        });
+
+        (await refreshTokens.RotateAsync(otherSession)).Should().BeNull();
     }
 
     [Fact]
@@ -80,8 +102,13 @@ public sealed class UsersControllerTests
     }
 
     private UsersController CreateController(Loca.API.Data.ApplicationDbContext db, Guid userId) =>
-        new(db, new PasswordService(_hasher), Mock.Of<IGeocodingService>())
+        new(db, new PasswordService(_hasher), Mock.Of<IGeocodingService>(), TestHelpers.RefreshTokens(db), new FakeTokenService())
         {
             ControllerContext = TestHelpers.ContextFor(userId),
         };
+
+    private sealed class FakeTokenService : ITokenService
+    {
+        public string GenerateToken(User user) => "test-token";
+    }
 }

@@ -17,6 +17,7 @@ namespace Loca.API.Data
         public DbSet<PlaylistTrack> PlaylistTracks { get; set; } = null!;
         public DbSet<UserLikedTrack> UserLikedTracks { get; set; } = null!;
         public DbSet<Memory> Memories { get; set; } = null!;
+        public DbSet<RefreshToken> RefreshTokens { get; set; } = null!;
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -54,6 +55,20 @@ namespace Loca.API.Data
                 entity.HasOne(e => e.Track)
                     .WithMany(t => t.UserLikedTracks)
                     .HasForeignKey(e => e.TrackId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<RefreshToken>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                // SHA-256 у hex — 64 символи; за хешем шукаємо токен при кожному refresh
+                entity.Property(e => e.TokenHash).HasMaxLength(64).IsRequired();
+                entity.Property(e => e.ReplacedByHash).HasMaxLength(64);
+                entity.HasIndex(e => e.TokenHash).IsUnique();
+                entity.HasIndex(e => e.UserId);
+                entity.HasOne(e => e.User)
+                    .WithMany()
+                    .HasForeignKey(e => e.UserId)
                     .OnDelete(DeleteBehavior.Cascade);
             });
 

@@ -33,7 +33,7 @@ export default function Login() {
 
     try {
       const response = await login({ email, password });
-      signIn(response.token);
+      signIn(response.token, response.refreshToken);
       navigate(fromPath, { replace: true });
     } catch (submitError) {
       if (submitError instanceof ApiError) {
