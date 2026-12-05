@@ -1,0 +1,76 @@
+# Повний стек Loca: PostgreSQL, MinIO, API і веб (nginx).
+#   cp .env.example .env   # заповнити секрети
+#   docker compose -f docker-compose.prod.yml up -d --build
+# Застосунок — http://localhost:${WEB_PORT:-8080}. Для локальної розробки — backend/docker-compose.yml.
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-loca}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-loca}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  minio:
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-loca}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+      # Браузер завантажує файли напряму в MinIO за presigned-посиланнями
+      MINIO_API_CORS_ALLOW_ORIGIN: ${MINIO_CORS_ORIGIN:-*}
+    # Порт має бути доступний браузеру — на нього ведуть presigned-посилання (MINIO_PUBLIC_ENDPOINT)
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+    volumes:
+      - minio_data:/data
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Loca.API/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-loca};Username=${POSTGRES_USER:-loca};Password=${POSTGRES_PASSWORD}
+      Jwt__SecretKey: ${JWT_SECRET:?set JWT_SECRET (32+ random bytes) in .env}
+      MinIO__Endpoint: minio:9000
+      MinIO__PublicEndpoint: ${MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}
+      MinIO__AccessKey: ${MINIO_ROOT_USER:-loca}
+      MinIO__SecretKey: ${MINIO_ROOT_PASSWORD}
+      # Запити приходять через nginx — IP клієнта беремо з X-Forwarded-For (для rate limit)
+      ReverseProxy__Enabled: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/health/ready"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 6
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  minio_data:

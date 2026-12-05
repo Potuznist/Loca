@@ -62,3 +62,22 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+  docker:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build API image
+        run: docker build -f backend/Loca.API/Dockerfile -t loca-api:ci backend
+
+      - name: Build web image
+        run: docker build -t loca-web:ci frontend
+
+      - name: Validate production compose file
+        run: |
+          cp .env.example .env
+          sed -i 's/^JWT_SECRET=$/JWT_SECRET=ci-only-secret-ci-only-secret-ci-only-secret/; s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=ci/; s/^MINIO_ROOT_PASSWORD=$/MINIO_ROOT_PASSWORD=ci-minio-pass/' .env
+          docker compose -f docker-compose.prod.yml config --quiet

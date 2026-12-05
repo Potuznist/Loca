@@ -17,6 +17,13 @@ docker compose up -d    # PostgreSQL (5432) + MinIO (API 9000, console 9001)
 docker compose down
 ```
 
+### Full stack in Docker
+```bash
+cp .env.example .env   # JWT_SECRET, POSTGRES_PASSWORD, MINIO_ROOT_PASSWORD
+docker compose -f docker-compose.prod.yml up -d --build   # web http://localhost:8080
+```
+Images: `backend/Loca.API/Dockerfile` (context `backend/`, alpine, non-root, port 8080) and `frontend/Dockerfile` (Vite build → nginx; `frontend/nginx.conf` proxies `/api/` to `api:8080`, SPA fallback). CI builds both.
+
 ### Backend
 ```bash
 cd backend
@@ -103,7 +110,7 @@ backend/
 
 **Health**: `GET /health` — liveness (no dependency checks); `GET /health/ready` — PostgreSQL (`AddDbContextCheck`) + MinIO, JSON `{ status, checks[] }`, 503 when anything is down. Both anonymous, no rate limit.
 
-**CORS**: `FrontendDevServer` policy allows `http://localhost:5173`.
+**CORS**: `FrontendDevServer` policy allows `Cors:AllowedOrigins` (default `http://localhost:5173`, `:5174`). In Docker the web app and `/api` share one origin.
 
 **Conventions**: Ukrainian comments in code. Nullable reference types + implicit usings enabled. `CancellationToken ct = default` on async controller methods. Controllers stay thin; multi-step logic that is not a simple EF query goes into `Services/` behind an interface in `Interfaces/` (registered in `Program.cs`). Log through `ILogger<T>`, never `Console.WriteLine`.
 
@@ -146,6 +153,9 @@ Default `appsettings.json` targets Docker Compose services:
 - MinIO: endpoint `localhost:9000`, bucket `loca-audio-files` (auto-created); `MinIO:UseSsl` (or an `https://` endpoint) switches client and presigned URLs to HTTPS
 - Upload URL TTL: 15 min (`MinIO:UploadUrlTtlMinutes`)
 - Download URL TTL: 60 min (`MinIO:DownloadUrlTtlMinutes`)
+- `MinIO:PublicEndpoint` (optional): address presigned URLs point to when the browser cannot reach `MinIO:Endpoint` (Docker: API talks to `minio:9000`, the browser to the public host). Signed by a separate keyed `IAmazonS3` (`MinioEndpoint.PresignClientKey`)
+- `Cors:AllowedOrigins` (array, default `http://localhost:5173`, `:5174`)
+- `ReverseProxy:Enabled`: trust `X-Forwarded-For`/`-Proto` (set in Docker behind nginx, so the auth rate limit sees the client IP). Never enable when the API is reachable directly
 
 ## CI
 

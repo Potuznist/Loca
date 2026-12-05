@@ -188,4 +188,52 @@ public sealed class MinioStorageServiceTests
     }
 
     private MinioStorageService CreateService() => new(_mockS3.Object, _configuration);
+
+    [Fact]
+    public async Task PresignedUrls_ShouldBeSignedByPresignClient_WithPublicEndpointScheme()
+    {
+        // У Docker бекенд ходить на minio:9000 по http, а браузер — на публічну адресу по https
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["MinIO:BucketName"] = "test-bucket",
+                ["MinIO:Endpoint"] = "minio:9000",
+                ["MinIO:PublicEndpoint"] = "https://media.example.com",
+            })
+            .Build();
+        var presign = new Mock<IAmazonS3>();
+        GetPreSignedUrlRequest? captured = null;
+        presign.Setup(x => x.GetPreSignedURL(It.IsAny<GetPreSignedUrlRequest>()))
+            .Callback<GetPreSignedUrlRequest>(r => captured = r)
+            .Returns("https://media.example.com/test-bucket/tracks/a.mp3?sig");
+        var service = new MinioStorageService(_mockS3.Object, presign.Object, config);
+
+        var download = await service.GenerateDownloadUrlAsync("tracks/a.mp3");
+        var upload = await service.GenerateUploadUrlAsync("a.mp3", "audio/mpeg");
+
+        download.Should().StartWith("https://media.example.com/");
+        upload.Should().StartWith("https://media.example.com/");
+        captured!.Protocol.Should().Be(Protocol.HTTPS);
+        _mockS3.Verify(x => x.GetPreSignedURL(It.IsAny<GetPreSignedUrlRequest>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(null, "minio:9000", false)]
+    [InlineData("localhost:9000", "localhost:9000", false)]
+    [InlineData("https://media.example.com/", "media.example.com", true)]
+    public void MinioEndpoint_ReadPublic_ShouldFallBackToEndpoint(string? publicEndpoint, string expectedHost, bool expectedSsl)
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["MinIO:Endpoint"] = "minio:9000",
+                ["MinIO:PublicEndpoint"] = publicEndpoint,
+            })
+            .Build();
+
+        var (host, useSsl) = MinioEndpoint.ReadPublic(config);
+
+        host.Should().Be(expectedHost);
+        useSsl.Should().Be(expectedSsl);
+    }
 }
