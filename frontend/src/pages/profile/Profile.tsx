@@ -51,7 +51,7 @@ export default function Profile() {
   const settingsItems = [
     { id: 0, icon: Upload, label: 'Мої треки', color: 'text-purple-400', path: '/my-tracks' },
     { id: 1, icon: Edit, label: 'Редагувати профіль', color: 'text-purple-400', path: '/edit-profile' },
-    { id: 2, icon: Globe, label: 'Мова', color: 'text-gray-400', path: '/change-language' },
+    { id: 2, icon: Globe, label: 'Мова', color: 'text-gray-400', path: '/languages' },
     { id: 3, icon: Bell, label: 'Сповіщення', color: 'text-gray-400', path: '/notifications' },
     { id: 4, icon: LogOut, label: 'Вийти з акаунта', color: 'text-red-400', onClick: handleLogout },
   ];

@@ -1,4 +1,4 @@
-import { createBrowserRouter, Outlet, useLocation } from "react-router";
+import { createBrowserRouter, Navigate, Outlet, useLocation, type RouteObject } from "react-router";
 import NowPlaying from "@/pages/player/NowPlaying";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import PublicOnlyRoute from "@/components/PublicOnlyRoute";
@@ -19,14 +19,11 @@ const LocalNews = lazy(() => import("@/pages/home/LocalNews"));
 const MoodPage = lazy(() => import("@/pages/mood/MoodPage"));
 const LibraryPlaylists = lazy(() => import("@/pages/library/LibraryPlaylists"));
 const LibraryAlbums = lazy(() => import("@/pages/library/LibraryAlbums"));
-const LibraryLikedSongs = lazy(() => import("@/pages/library/LibraryLikedSongs"));
 const MyMemories = lazy(() => import("@/pages/memories/MyMemories"));
 const ListenerMemories = lazy(() => import("@/pages/memories/ListenerMemories"));
-const Playlists = lazy(() => import("@/pages/library/Playlists"));
 const PlaylistDetail = lazy(() => import("@/pages/library/PlaylistDetail"));
 const AddToPlaylist = lazy(() => import("@/pages/library/AddToPlaylist"));
 const EditProfile = lazy(() => import("@/pages/profile/EditProfile"));
-const ChangeLanguage = lazy(() => import("@/pages/profile/ChangeLanguage"));
 const ChangePassword = lazy(() => import("@/pages/profile/ChangePassword"));
 const ConnectedDevices = lazy(() => import("@/pages/profile/ConnectedDevices"));
 const Languages = lazy(() => import("@/pages/profile/Languages"));
@@ -89,7 +86,7 @@ const publicRoute = (Component: React.ComponentType) => ({
   ),
 });
 
-export const router = createBrowserRouter([
+export const routes: RouteObject[] = [
   {
     element: <PublicLayout />,
     children: [
@@ -131,14 +128,6 @@ export const router = createBrowserRouter([
         ...privateRoute(SyncRoom),
       },
       {
-        path: "/liked-songs",
-        ...privateRoute(LikedSongs),
-      },
-      {
-        path: "/album",
-        ...privateRoute(Album),
-      },
-      {
         path: "/library/albums/:albumId",
         ...privateRoute(Album),
       },
@@ -168,23 +157,15 @@ export const router = createBrowserRouter([
       },
       {
         path: "/library/liked-songs",
-        ...privateRoute(LibraryLikedSongs),
+        ...privateRoute(LikedSongs),
       },
       {
         path: "/my-memories",
         ...privateRoute(MyMemories),
       },
       {
-        path: "/listener-memories",
-        ...privateRoute(ListenerMemories),
-      },
-      {
         path: "/memories",
         ...privateRoute(ListenerMemories),
-      },
-      {
-        path: "/playlists",
-        ...privateRoute(Playlists),
       },
       {
         path: "/playlist/:id",
@@ -197,10 +178,6 @@ export const router = createBrowserRouter([
       {
         path: "/edit-profile",
         ...privateRoute(EditProfile),
-      },
-      {
-        path: "/change-language",
-        ...privateRoute(ChangeLanguage),
       },
       {
         path: "/change-password",
@@ -230,10 +207,18 @@ export const router = createBrowserRouter([
         path: "/my-tracks",
         ...privateRoute(MyTracks),
       },
+      // Старі адреси дубльованих сторінок — ведуть на канонічні
+      { path: "/liked-songs", element: <Navigate to="/library/liked-songs" replace /> },
+      { path: "/album", element: <Navigate to="/library/albums" replace /> },
+      { path: "/listener-memories", element: <Navigate to="/memories" replace /> },
+      { path: "/playlists", element: <Navigate to="/library/playlists" replace /> },
+      { path: "/change-language", element: <Navigate to="/languages" replace /> },
     ],
   },
   {
     path: "*",
     element: withSuspense(<NotFound />),
   },
-]);
+];
+
+export const router = createBrowserRouter(routes);

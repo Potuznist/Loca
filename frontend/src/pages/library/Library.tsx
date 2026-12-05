@@ -26,7 +26,7 @@ export default function Library() {
   const { setContextQueue } = useAudioStore();
 
   const filters = [
-    { label: 'Плейлисти', path: '/playlists' },
+    { label: 'Плейлисти', path: '/library/playlists' },
     { label: 'Альбоми', path: '/library/albums' },
     { label: 'Вподобані пісні', path: '/library/liked-songs' },
     { label: 'Артисти', path: null },
@@ -91,7 +91,7 @@ export default function Library() {
 
       <div className="px-4 space-y-6">
         <Link
-          to="/liked-songs"
+          to="/library/liked-songs"
           className="w-full rounded-2xl bg-gradient-to-br from-purple-900/60 via-purple-700/40 to-purple-950/60 border border-purple-500/30 p-5 flex items-center gap-4 shadow-xl shadow-purple-500/10 hover:scale-[1.02] transition-all duration-200 active:scale-[0.98]"
         >
           <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-purple-500 to-purple-600 flex items-center justify-center shadow-lg shadow-purple-500/40">
