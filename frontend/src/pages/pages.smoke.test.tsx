@@ -131,6 +131,9 @@ describe('page smoke tests', () => {
     // Банер бере місто з профілю, а не захардкоджений Львів
     expect(text).toContain('Нові треки від артистів міста Kyiv');
     expect(text).not.toContain('Львова');
+    // «Локальних новинок» ще немає — банер і «Усі» ведуть у справжню стрічку
+    expect(container.querySelector('a[href="/local-news"]')).toBeNull();
+    expect(container.querySelectorAll('a[href="/feed"]').length).toBeGreaterThanOrEqual(3);
   });
 
   it('NowPlaying full screen shows the track, memory and opens the legend', async () => {
