@@ -1,9 +1,23 @@
 import { ChevronLeft, ChevronRight, User as UserIcon, Music, Bell, Lock, Globe, Play, Trash2, LogOut, Smartphone } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
+import type { LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import AuthActions from '@/components/AuthActions';
 import { useAuth } from '@/context/AuthContext';
 import { getProfile, type UserProfileDto } from '@/services/users';
+
+type SettingItem = {
+  id: number;
+  icon: LucideIcon;
+  label: string;
+  subtitle?: string;
+  hasChevron?: boolean;
+  linkTo?: string;
+  action?: () => void;
+  toggle?: boolean;
+  value?: boolean;
+  onChange?: (value: boolean) => void;
+};
 
 export default function Settings() {
   const [autoplay, setAutoplay] = useState(true);
@@ -73,12 +87,12 @@ export default function Settings() {
     { id: 3, icon: LogOut, label: 'Вийти з акаунта', hasChevron: true, action: handleLogout },
   ];
 
-  const renderSettingItem = (item: any) => {
-    if (item.toggle) {
+  const renderSettingItem = (item: SettingItem) => {
+    if (item.toggle && item.onChange) {
       return (
         <button
           key={item.id}
-          onClick={() => item.onChange(!item.value)}
+          onClick={() => item.onChange?.(!item.value)}
           className="w-full flex items-center justify-between px-4 py-4 border-b border-white/10 last:border-b-0 active:bg-white/5 transition-colors text-left"
         >
           <div className="flex items-center gap-3 flex-1 min-w-0">

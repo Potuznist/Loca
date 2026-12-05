@@ -49,6 +49,8 @@ pnpm install
 pnpm dev     # http://localhost:5173 (або `npm start` з кореня чи frontend/)
 pnpm build
 pnpm typecheck   # tsc --noEmit (CI runs it)
+pnpm lint        # ESLint: rules-of-hooks/TS errors fail CI, exhaustive-deps is a warning
+pnpm test        # Vitest (jsdom), tests live next to code as *.test.ts
 ```
 
 ## Architecture
@@ -144,4 +146,4 @@ Default `appsettings.json` targets Docker Compose services:
 
 ## CI
 
-`.github/workflows/ci.yml` — triggers on push to `main` and PRs: restore → build → test.
+`.github/workflows/ci.yml` — triggers on push to `main` and PRs: backend restore → build → test; frontend install → typecheck → lint → test → build.

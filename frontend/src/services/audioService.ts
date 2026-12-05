@@ -1,5 +1,15 @@
 import { useAudioStore } from '@/stores/audioStore';
 import { getTrack, getRandomTrack } from './tracks';
+import type { Track } from '@/types';
+
+// Стан, який zustand persist зберігає в localStorage (усе необов'язкове — дані можуть бути старими)
+type PersistedAudioState = {
+  currentTrack?: { id?: string } | null;
+  currentPlaylist?: Track[];
+  currentIndex?: unknown;
+  isShuffleEnabled?: unknown;
+  isRepeating?: unknown;
+};
 
 /**
  * Initialize global audio element and sync it with the audio store
@@ -32,11 +42,11 @@ export async function initializeAudioElement(): Promise<HTMLAudioElement> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as any;
+      const parsed = JSON.parse(raw) as PersistedAudioState & { state?: PersistedAudioState };
       // Zustand persist middleware nests the actual state in a "state" property
       const state = parsed.state || parsed;
-      const persistedTrack = state.currentTrack as { id?: string } | null;
-      persistedPlaylist = state.currentPlaylist as any[] | undefined;
+      const persistedTrack = state.currentTrack ?? null;
+      persistedPlaylist = state.currentPlaylist;
       persistedIndex = typeof state.currentIndex === 'number' ? state.currentIndex : -1;
       persistedShuffle = !!state.isShuffleEnabled;
       persistedRepeat = !!state.isRepeating;
@@ -50,7 +60,6 @@ export async function initializeAudioElement(): Promise<HTMLAudioElement> {
           finalTrack = null;
         }
       }
-    } else {
     }
   } catch (e) {
     console.warn('Failed to rehydrate audio state:', e);
