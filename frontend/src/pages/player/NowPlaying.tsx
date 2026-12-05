@@ -15,7 +15,12 @@ function formatTime(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
-export default function NowPlaying() {
+interface NowPlayingProps {
+  /** Чи є на сторінці нижня навігація — тоді міні-плеєр піднімається над нею */
+  hasBottomNav?: boolean;
+}
+
+export default function NowPlaying({ hasBottomNav = false }: Readonly<NowPlayingProps>) {
   const inRouter = useInRouterContext();
   const location = useLocation();
   const isFullScreen = location.pathname === '/now-playing';
@@ -415,7 +420,7 @@ export default function NowPlaying() {
 
   // mini player
   return (
-    <div className="fixed bottom-20 left-0 right-0 z-40 px-3 overflow-visible">
+    <div className={`fixed ${hasBottomNav ? 'bottom-20' : 'bottom-3'} left-0 right-0 z-40 px-3 overflow-visible`}>
       <div className="relative mx-auto max-w-4xl overflow-visible rounded-2xl border border-white/15 bg-[#121212]/95 backdrop-blur-md shadow-2xl">
         {showMemoryInput ? renderMemoryComposer('right-3 bottom-full mb-3', 'w-[min(92vw,24rem)]') : null}
 

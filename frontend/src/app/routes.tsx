@@ -53,17 +53,22 @@ function PublicLayout() {
   );
 }
 
+/** Сторінки з нижньою навігацією (fixed, h-20) — на них міні-плеєр стоїть над нею */
+const BOTTOM_NAV_PATHS = new Set(['/home', '/search', '/library', '/profile']);
+const HIDDEN_PLAYER_PATHS = new Set(['/now-playing', '/artists-map', '/feed']);
+
 function ProtectedLayout() {
   const location = useLocation();
-  const showPlayer = location.pathname !== '/now-playing' && location.pathname !== '/artists-map' && location.pathname !== '/feed';
+  const showPlayer = !HIDDEN_PLAYER_PATHS.has(location.pathname);
+  const hasBottomNav = BOTTOM_NAV_PATHS.has(location.pathname);
 
   return (
     <>
       <Outlet />
-      {/* Міні-плеєр закріплений над нижньою навігацією (fixed bottom-20) — резервуємо місце,
-          щоб він не перекривав кнопки та контент унизу сторінок */}
-      {showPlayer ? <div aria-hidden="true" className="h-40" /> : null}
-      {showPlayer ? <NowPlaying /> : null}
+      {/* Міні-плеєр fixed — резервуємо під ним місце, щоб він не перекривав кнопки та контент
+          унизу сторінок. З навігацією плеєр вище (bottom-20), тож і відступ більший */}
+      {showPlayer ? <div aria-hidden="true" className={hasBottomNav ? 'h-40' : 'h-32'} /> : null}
+      {showPlayer ? <NowPlaying hasBottomNav={hasBottomNav} /> : null}
     </>
   );
 }
