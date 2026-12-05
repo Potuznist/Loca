@@ -55,6 +55,7 @@ import { useAudioStore } from '@/stores/audioStore';
 import Home from './home/Home';
 import LocalArtistsFeed from './home/LocalArtistsFeed';
 import NowPlaying from './player/NowPlaying';
+import Settings from './profile/Settings';
 
 // Мінімальний JWT, який AuthContext вважає дійсним
 function fakeToken() {
@@ -168,5 +169,19 @@ describe('page smoke tests', () => {
     expect(container.querySelector('[data-index="0"]')).not.toBeNull();
     expect(container.textContent).toContain('Kyiv');
     expect(container.textContent).toContain('Нічний Київ');
+  });
+
+  it('Settings marks unfinished options as coming soon instead of fake toggles', async () => {
+    await render(<Settings />, '/settings');
+
+    const text = container.textContent ?? '';
+    for (const label of ['Автовідтворення', 'Плавні переходи', 'Push-сповіщення', 'Email-розсилка', 'Приватний режим', 'Очистити кеш']) {
+      const row = [...container.querySelectorAll('[aria-disabled="true"]')].find((el) => el.textContent?.includes(label));
+      expect(row?.textContent, label).toContain('Скоро');
+    }
+    expect(text).not.toContain('245 МБ');
+    // Робочі пункти лишаються клікабельними
+    expect(container.querySelector('a[href="/change-password"]')).not.toBeNull();
+    expect([...container.querySelectorAll('button')].some((b) => b.textContent?.includes('Вийти з акаунта'))).toBe(true);
   });
 });
