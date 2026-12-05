@@ -7,8 +7,6 @@ using Loca.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using System.Security.Cryptography;
-using System.Text;
 
 namespace Loca.API.Controllers;
 
@@ -30,34 +28,40 @@ public sealed class AlbumsController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<AlbumResponseDto>>> GetAll(CancellationToken ct = default)
     {
-        var tracks = await _db.Tracks
+        // Агрегати рахує БД; альбоми без треків не показуємо
+        var albums = await _db.Albums
             .AsNoTracking()
-            .OrderByDescending(t => t.CreatedAt)
+            .Where(a => a.Tracks.Any())
+            .Select(a => new
+            {
+                a.Id,
+                a.Title,
+                a.ArtistName,
+                a.CoverImageUrl,
+                TrackCount = a.Tracks.Count(),
+                TotalDurationSeconds = a.Tracks.Sum(t => t.Duration),
+                LatestTrackAt = a.Tracks.Max(t => t.CreatedAt),
+                TrackCoverKey = a.Tracks
+                    .Where(t => t.CoverImageUrl != null && t.CoverImageUrl != "")
+                    .OrderByDescending(t => t.CreatedAt)
+                    .Select(t => t.CoverImageUrl)
+                    .FirstOrDefault(),
+            })
+            .OrderByDescending(a => a.LatestTrackAt)
             .ToListAsync(ct);
 
-        var albums = tracks
-            .GroupBy(track => NormalizeAlbumName(track.AlbumName), StringComparer.OrdinalIgnoreCase)
-            .OrderByDescending(group => group.Max(track => track.CreatedAt));
-
-        var results = new List<AlbumResponseDto>();
-
-        foreach (var group in albums)
+        var results = new List<AlbumResponseDto>(albums.Count);
+        foreach (var album in albums)
         {
-            var albumName = group.Key;
-            var first = group.OrderByDescending(t => t.CreatedAt).FirstOrDefault();
-            var artistName = first?.ArtistName ?? string.Empty;
-            var coverSource = group.FirstOrDefault(track => !string.IsNullOrWhiteSpace(track.CoverImageUrl))?.CoverImageUrl;
-            var coverUrl = await _mapper.TryPresignAsync(coverSource, ct);
-
             results.Add(new AlbumResponseDto
             {
-                Id = CreateAlbumId(albumName),
-                Title = albumName,
-                ArtistName = artistName,
-                CoverImageUrl = coverUrl,
-                CreatedAt = first?.CreatedAt ?? DateTime.UtcNow,
-                TrackCount = group.Count(),
-                TotalDurationSeconds = group.Sum(track => track.Duration),
+                Id = album.Id,
+                Title = album.Title,
+                ArtistName = album.ArtistName,
+                CoverImageUrl = await _mapper.TryPresignAsync(CoverKey(album.CoverImageUrl, album.TrackCoverKey), ct),
+                CreatedAt = album.LatestTrackAt,
+                TrackCount = album.TrackCount,
+                TotalDurationSeconds = album.TotalDurationSeconds,
             });
         }
 
@@ -123,65 +127,64 @@ public sealed class AlbumsController : ControllerBase
         return created ? StatusCode(StatusCodes.Status201Created, dto) : Ok(dto);
     }
 
-    [HttpGet("{albumName}/tracks")]
-    public async Task<ActionResult<AlbumWithTracksResponseDto>> GetAlbumTracks(string albumName, CancellationToken ct = default)
+    [HttpGet("{id:guid}/tracks")]
+    public async Task<ActionResult<AlbumWithTracksResponseDto>> GetAlbumTracks(Guid id, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(albumName))
-            return BadRequest(new { message = "Album name is required." });
-
-        var normalized = NormalizeAlbumName(Uri.UnescapeDataString(albumName));
+        var album = await _db.Albums.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, ct);
+        if (album is null)
+            return NotFound();
 
         var tracks = await _db.Tracks
             .AsNoTracking()
+            .Where(t => t.AlbumId == id)
+            .OrderByDescending(t => t.CreatedAt)
             .ToListAsync(ct);
 
-        tracks = tracks
-            .Where(t => string.Equals(NormalizeAlbumName(t.AlbumName), normalized, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(t => t.CreatedAt)
-            .ToList();
-
-        if (!tracks.Any())
-        {
-            return NotFound();
-        }
-
-        HashSet<Guid>? likedIds = null;
+        var likedIds = new HashSet<Guid>();
         // HttpContext може бути null (наприклад, у юніт-тестах без ControllerContext)
         if (User.GetUserId() is { } uid)
         {
+            var trackIds = tracks.Select(t => t.Id).ToList();
             likedIds = await _db.UserLikedTracks.AsNoTracking()
-                .Where(x => x.UserId == uid)
+                .Where(x => x.UserId == uid && trackIds.Contains(x.TrackId))
                 .Select(x => x.TrackId)
                 .ToHashSetAsync(ct);
         }
 
-        var dtos = new List<TrackResponseDto>();
+        var dtos = new List<TrackResponseDto>(tracks.Count);
         foreach (var track in tracks)
-            dtos.Add(await _mapper.MapAsync(track, likedIds?.Contains(track.Id) ?? false, ct));
+            dtos.Add(await _mapper.MapAsync(track, likedIds.Contains(track.Id), ct));
 
-        var first = tracks.First();
-        var result = new AlbumWithTracksResponseDto
+        var trackCoverKey = tracks.FirstOrDefault(t => !string.IsNullOrWhiteSpace(t.CoverImageUrl))?.CoverImageUrl;
+
+        return Ok(new AlbumWithTracksResponseDto
         {
-            Id = CreateAlbumId(normalized),
-            Title = first.AlbumName ?? "Unknown Album",
-            ArtistName = first.ArtistName,
-            CoverImageUrl = dtos.FirstOrDefault()?.CoverImageUrl,
-            CreatedAt = first.CreatedAt,
-            TotalDurationSeconds = tracks.Sum(track => track.Duration),
+            Id = album.Id,
+            Title = album.Title,
+            ArtistName = album.ArtistName,
+            CoverImageUrl = await _mapper.TryPresignAsync(CoverKey(album.CoverImageUrl, trackCoverKey), ct),
+            CreatedAt = tracks.FirstOrDefault()?.CreatedAt ?? album.ReleaseDate,
+            TotalDurationSeconds = tracks.Sum(t => t.Duration),
             Tracks = dtos,
-        };
-
-        return Ok(result);
+        });
     }
 
     [HttpGet("map-data")]
     public async Task<ActionResult<IReadOnlyList<ArtistMapEntryDto>>> GetMapData(CancellationToken ct = default)
     {
-        // Завантажуємо всі треки з непорожньою локацією
+        // Завантажуємо всі треки з непорожньою локацією разом із назвою їхнього альбому
         var tracks = await _db.Tracks
             .AsNoTracking()
             .Where(t => t.LocationName != null && t.LocationName != "")
             .OrderByDescending(t => t.CreatedAt)
+            .Select(t => new
+            {
+                t.ArtistName,
+                t.LocationName,
+                t.AlbumId,
+                AlbumTitle = t.Album != null ? t.Album.Title : null,
+                t.CoverImageUrl,
+            })
             .ToListAsync(ct);
 
         var artistGroups = tracks.GroupBy(t => t.ArtistName, StringComparer.OrdinalIgnoreCase);
@@ -191,29 +194,22 @@ public sealed class AlbumsController : ControllerBase
         {
             // Найпоширеніше місто для цього артиста
             var locationName = artistGroup
-                .GroupBy(t => t.LocationName!)
+                .GroupBy(t => t.LocationName)
                 .OrderByDescending(g => g.Count())
                 .Select(g => g.Key)
-                .FirstOrDefault();
-
-            if (string.IsNullOrWhiteSpace(locationName)) continue;
-
-            // Альбоми артиста (та сама логіка що в GetAll)
-            var albumGroups = artistGroup
-                .GroupBy(t => NormalizeAlbumName(t.AlbumName), StringComparer.OrdinalIgnoreCase);
+                .First();
 
             var albums = new List<AlbumMapDto>();
-            foreach (var albumGroup in albumGroups)
+            foreach (var albumGroup in artistGroup.GroupBy(t => t.AlbumId))
             {
                 var coverSource = albumGroup
                     .FirstOrDefault(t => !string.IsNullOrWhiteSpace(t.CoverImageUrl))?.CoverImageUrl;
-                var coverUrl = await _mapper.TryPresignAsync(coverSource, ct);
 
                 albums.Add(new AlbumMapDto
                 {
-                    Id            = CreateAlbumId(albumGroup.Key),
-                    Title         = albumGroup.Key,
-                    CoverImageUrl = coverUrl,
+                    Id            = albumGroup.Key,
+                    Title         = albumGroup.First().AlbumTitle ?? "Unknown Album",
+                    CoverImageUrl = await _mapper.TryPresignAsync(coverSource, ct),
                     TrackCount    = albumGroup.Count(),
                 });
             }
@@ -230,13 +226,7 @@ public sealed class AlbumsController : ControllerBase
         return Ok(result);
     }
 
-    private static string NormalizeAlbumName(string? albumName)
-        => string.IsNullOrWhiteSpace(albumName) ? "Unknown Album" : albumName.Trim();
-
-    private static Guid CreateAlbumId(string albumName)
-    {
-        var bytes = Encoding.UTF8.GetBytes(albumName);
-        var hash = MD5.HashData(bytes);
-        return new Guid(hash);
-    }
+    // Власна обкладинка альбому має пріоритет над обкладинкою треку
+    private static string? CoverKey(string? albumCoverKey, string? trackCoverKey) =>
+        string.IsNullOrWhiteSpace(albumCoverKey) ? trackCoverKey : albumCoverKey;
 }

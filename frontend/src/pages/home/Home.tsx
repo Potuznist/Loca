@@ -221,7 +221,7 @@ export default function Home() {
           <div className="flex gap-3 overflow-x-auto scrollbar-hide pb-2">
             {albums.map((album) => (
               <Link
-                to={`/library/albums/${encodeURIComponent(album.title)}`}
+                to={`/library/albums/${album.id}`}
                 key={album.id}
                 className="flex-shrink-0 w-32"
               >

@@ -103,7 +103,7 @@ export default function LibraryAlbums() {
 
         <div className="grid grid-cols-2 gap-4">
           {sorted.map((album) => (
-            <Link to={`/library/albums/${encodeURIComponent(album.title)}`} key={album.id}>
+            <Link to={`/library/albums/${album.id}`} key={album.id}>
               <div className="group cursor-pointer">
                 <div className="w-full aspect-square rounded-2xl overflow-hidden bg-white/5 border border-white/10 mb-2 relative">
                   <ImageWithFallback

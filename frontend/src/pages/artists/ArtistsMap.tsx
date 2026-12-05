@@ -147,7 +147,7 @@ function ArtistPanel({ artist, onClose }: ArtistPanelProps) {
             {artist.albums.map((album: AlbumMap) => (
               <Link
                 key={album.id}
-                to={`/library/albums/${encodeURIComponent(album.title)}`}
+                to={`/library/albums/${album.id}`}
                 className="flex-shrink-0 w-36 group"
               >
                 <div className="w-36 h-36 rounded-2xl overflow-hidden bg-white/5 border border-white/10 mb-2 relative">

@@ -8,7 +8,7 @@ import { AlbumDetail, TrackWithStreaming } from '@/types';
 import { formatCollectionDuration, formatDuration } from '@/utils/duration';
 
 export default function Album() {
-  const { albumName } = useParams();
+  const { albumId } = useParams();
   const navigate = useNavigate();
   const { setContextQueue } = useAudioStore();
   const [album, setAlbum] = useState<AlbumDetail | null>(null);
@@ -19,7 +19,7 @@ export default function Album() {
     let isMounted = true;
 
     async function loadAlbum() {
-      if (!albumName) {
+      if (!albumId) {
         setIsLoading(false);
         setError('Оберіть альбом, щоб переглянути треки.');
         return;
@@ -28,7 +28,7 @@ export default function Album() {
       try {
         setIsLoading(true);
         setError(null);
-        const response = await getAlbumTracks(albumName);
+        const response = await getAlbumTracks(albumId);
         if (isMounted) {
           setAlbum(response);
         }
@@ -48,7 +48,7 @@ export default function Album() {
     return () => {
       isMounted = false;
     };
-  }, [albumName]);
+  }, [albumId]);
 
   const tracks = useMemo(() => album?.tracks ?? [], [album]);
 

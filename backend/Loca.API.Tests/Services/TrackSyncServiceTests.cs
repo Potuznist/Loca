@@ -78,6 +78,38 @@ public sealed class TrackSyncServiceTests
     }
 
     [Fact]
+    public async Task Sync_ShouldLinkTracksToAlbumByNameAndArtist()
+    {
+        await using var db = TestHelpers.CreateDbContext();
+        var existing = new Album { Id = Guid.NewGuid(), Title = "Shared", ArtistName = "A" };
+        db.Albums.Add(existing);
+        await db.SaveChangesAsync();
+
+        _storage.Setup(s => s.ListObjectKeysAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { "tracks/1.mp3", "tracks/2.mp3", "tracks/3.mp3", "tracks/4.mp3" });
+        _metadata.Setup(m => m.ReadAsync("tracks/1.mp3", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AudioMetadata("One", "A", "Shared", 10));
+        _metadata.Setup(m => m.ReadAsync("tracks/2.mp3", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AudioMetadata("Two", "B", "Shared", 10));
+        _metadata.Setup(m => m.ReadAsync("tracks/3.mp3", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AudioMetadata("Three", "B", "Shared", 10));
+        _metadata.Setup(m => m.ReadAsync("tracks/4.mp3", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AudioMetadata("Four", "B", "Other", 10));
+
+        await CreateService(db).SyncAsync();
+
+        var tracks = await db.Tracks.ToDictionaryAsync(t => t.Title);
+        tracks["One"].AlbumId.Should().Be(existing.Id);
+        tracks["Two"].AlbumId.Should().Be(tracks["Three"].AlbumId);
+        tracks["Two"].AlbumId.Should().NotBe(existing.Id);
+        tracks["Four"].AlbumId.Should().NotBe(tracks["Two"].AlbumId);
+
+        var albums = await db.Albums.ToListAsync();
+        albums.Should().HaveCount(3);
+        albums.Should().NotContain(a => a.Title == "Synced Tracks");
+    }
+
+    [Fact]
     public async Task Sync_ShouldFillMissingMetadataOfExistingTrack()
     {
         await using var db = TestHelpers.CreateDbContext();

@@ -124,7 +124,7 @@ export default function Library() {
           <div className="space-y-3">
             {albums.map((album) => (
               <Link
-                to={`/library/albums/${encodeURIComponent(album.title)}`}
+                to={`/library/albums/${album.id}`}
                 key={album.id}
                 className="w-full rounded-2xl bg-white/5 border border-white/10 p-3 flex items-center gap-4 hover:bg-white/10 transition-all duration-200 group"
               >
