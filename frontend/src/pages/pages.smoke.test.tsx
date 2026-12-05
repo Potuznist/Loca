@@ -180,6 +180,9 @@ describe('page smoke tests', () => {
       expect(row?.textContent, label).toContain('Скоро');
     }
     expect(text).not.toContain('245 МБ');
+    // Версія береться з package.json, а не вигадана
+    expect(text).toContain(`Версія ${__APP_VERSION__}`);
+    expect(text).not.toContain('2.4.1');
     // Робочі пункти лишаються клікабельними
     expect(container.querySelector('a[href="/change-password"]')).not.toBeNull();
     expect([...container.querySelectorAll('button')].some((b) => b.textContent?.includes('Вийти з акаунта'))).toBe(true);
