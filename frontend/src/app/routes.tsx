@@ -1,9 +1,10 @@
 import { createBrowserRouter, Navigate, Outlet, useLocation, type RouteObject } from "react-router";
-import NowPlaying from "@/pages/player/NowPlaying";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import PublicOnlyRoute from "@/components/PublicOnlyRoute";
 import { lazy, Suspense, type ReactNode } from 'react';
 
+// Плеєр (framer-motion, Radix-діалоги) — окремим чанком, щоб не важчав перший екран, зокрема логін
+const NowPlaying = lazy(() => import("@/pages/player/NowPlaying"));
 const Register = lazy(() => import("@/pages/auth/Register"));
 const Login = lazy(() => import("@/pages/auth/Login"));
 const Home = lazy(() => import("@/pages/home/Home"));
@@ -65,7 +66,11 @@ function ProtectedLayout() {
       {/* Міні-плеєр fixed — резервуємо під ним місце, щоб він не перекривав кнопки та контент
           унизу сторінок. З навігацією плеєр вище (bottom-20), тож і відступ більший */}
       {showPlayer ? <div aria-hidden="true" className={`${hasBottomNav ? 'h-40' : 'h-32'} bg-[#0a0a0a]`} /> : null}
-      {showPlayer ? <NowPlaying hasBottomNav={hasBottomNav} /> : null}
+      {showPlayer ? (
+        <Suspense fallback={null}>
+          <NowPlaying hasBottomNav={hasBottomNav} />
+        </Suspense>
+      ) : null}
     </>
   );
 }
