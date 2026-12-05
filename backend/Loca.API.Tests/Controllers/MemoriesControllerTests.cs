@@ -63,6 +63,30 @@ public sealed class MemoriesControllerTests
     }
 
     [Fact]
+    public async Task GetCarousel_ShouldReturnAtMostLimitItems_OnePerTrack()
+    {
+        await using var db = CreateDbContext();
+        var user = new User { Id = Guid.NewGuid(), Email = "user@example.com", Username = "User", PasswordHash = "hash" };
+        db.Users.Add(user);
+        for (var i = 0; i < 5; i++)
+        {
+            var track = new Track { Id = Guid.NewGuid(), Title = $"T{i}", ArtistName = "A", StorageFileKey = $"tracks/{i}.mp3" };
+            db.Tracks.Add(track);
+            db.Memories.AddRange(
+                new Memory { TrackId = track.Id, UserId = user.Id, Content = "first" },
+                new Memory { TrackId = track.Id, UserId = user.Id, Content = "second" });
+        }
+        await db.SaveChangesAsync();
+
+        var result = await CreateController(db).GetCarousel(limit: 3);
+
+        var items = result.Should().BeOfType<OkObjectResult>().Subject
+            .Value.Should().BeAssignableTo<IReadOnlyList<MemoryCarouselItemDto>>().Subject;
+        items.Should().HaveCount(3);
+        items.Select(i => i.TrackId).Should().OnlyHaveUniqueItems();
+    }
+
+    [Fact]
     public async Task CreateMemory_ShouldReturnBadRequest_WhenContentEmpty()
     {
         await using var db = CreateDbContext();

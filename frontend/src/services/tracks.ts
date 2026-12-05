@@ -40,10 +40,17 @@ export async function getFeed(options: { limit?: number; skip?: number } = {}) {
   return apiRequest<TrackFeedResponse>(`/api/tracks/feed${qs ? `?${qs}` : ''}`);
 }
 
-export async function getNearbyTracks(locationName?: string, query?: string) {
+/** Сервер віддає сторінку (за замовчуванням 50, максимум 100 треків). */
+export async function getNearbyTracks(
+  locationName?: string,
+  query?: string,
+  page: { limit?: number; skip?: number } = {},
+) {
   const params = new URLSearchParams();
   if (locationName) params.append('locationName', locationName);
   if (query) params.append('q', query);
+  if (page.limit != null) params.append('limit', String(page.limit));
+  if (page.skip != null && page.skip > 0) params.append('skip', String(page.skip));
 
   const queryString = params.toString();
   return apiRequest<TrackResponseDto[]>(`/api/tracks/nearby${queryString ? `?${queryString}` : ''}`);

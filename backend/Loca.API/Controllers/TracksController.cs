@@ -18,6 +18,8 @@ public sealed class TracksController : ControllerBase
     private readonly IStorageService _storageService;
     private const long DefaultMaxAudioBytes = 50L * 1024 * 1024;
     private const long DefaultMaxImageBytes = 5L * 1024 * 1024;
+    private const int DefaultNearbyLimit = 50;
+    private const int MaxNearbyLimit = 100;
 
     private readonly IWebHostEnvironment _env;
     private readonly ITrackSyncService _syncService;
@@ -49,8 +51,15 @@ public sealed class TracksController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<TrackResponseDto>>> GetNearby(
         [FromQuery] string? locationName,
         [FromQuery] string? q,
+        [FromQuery] int limit = DefaultNearbyLimit,
+        [FromQuery] int skip = 0,
         CancellationToken ct = default)
     {
+        // Сторінками, а не всю таблицю: кожен трек ще й отримує два presigned-посилання
+        if (limit <= 0) limit = DefaultNearbyLimit;
+        if (limit > MaxNearbyLimit) limit = MaxNearbyLimit;
+        if (skip < 0) skip = 0;
+
         var query = _db.Tracks.AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(locationName))
@@ -69,13 +78,20 @@ public sealed class TracksController : ControllerBase
 
         var tracks = await query
             .OrderByDescending(t => t.CreatedAt)
+            .ThenBy(t => t.Id)
+            .Skip(skip)
+            .Take(limit)
             .ToListAsync(ct);
 
         HashSet<Guid>? likedIds = null;
-        var requestingUserId = User.GetUserId();
-        if (requestingUserId.HasValue)
+        if (User.GetUserId() is { } requestingUserId)
         {
-            likedIds = await LoadLikedTrackIdsAsync(requestingUserId.Value, ct);
+            // Лайки лише для треків цієї сторінки
+            var trackIds = tracks.Select(t => t.Id).ToList();
+            likedIds = await _db.UserLikedTracks.AsNoTracking()
+                .Where(x => x.UserId == requestingUserId && trackIds.Contains(x.TrackId))
+                .Select(x => x.TrackId)
+                .ToHashSetAsync(ct);
         }
 
         var dtos = new List<TrackResponseDto>();

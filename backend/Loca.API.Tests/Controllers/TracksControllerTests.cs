@@ -69,6 +69,42 @@ public sealed class TracksControllerTests
     }
 
     [Fact]
+    public async Task GetNearby_ShouldPageWithLimitAndSkip()
+    {
+        await using var db = CreateDbContext();
+        for (var i = 0; i < 5; i++)
+        {
+            db.Tracks.Add(new Track { Title = $"T{i}", ArtistName = "A", Duration = 1, StorageFileKey = $"tracks/{i}.mp3", CreatedAt = DateTime.UtcNow.AddMinutes(-i) });
+        }
+        await db.SaveChangesAsync();
+
+        var result = await CreateController(db).GetNearby(null, null, limit: 2, skip: 1);
+
+        var tracks = result.Result.Should().BeOfType<OkObjectResult>().Subject
+            .Value.Should().BeAssignableTo<IReadOnlyList<TrackResponseDto>>().Subject;
+        tracks.Select(t => t.Title).Should().Equal("T1", "T2");
+    }
+
+    [Theory]
+    [InlineData(0, 50)]
+    [InlineData(1000, 100)]
+    public async Task GetNearby_ShouldClampLimit(int requested, int expected)
+    {
+        await using var db = CreateDbContext();
+        for (var i = 0; i < 120; i++)
+        {
+            db.Tracks.Add(new Track { Title = $"T{i}", ArtistName = "A", Duration = 1, StorageFileKey = $"tracks/{i}.mp3" });
+        }
+        await db.SaveChangesAsync();
+
+        var result = await CreateController(db).GetNearby(null, null, limit: requested);
+
+        result.Result.Should().BeOfType<OkObjectResult>().Subject
+            .Value.Should().BeAssignableTo<IReadOnlyList<TrackResponseDto>>().Subject
+            .Should().HaveCount(expected);
+    }
+
+    [Fact]
     public async Task GetLiked_ShouldReturnTracksAndTotalDuration()
     {
         await using var db = CreateDbContext();
