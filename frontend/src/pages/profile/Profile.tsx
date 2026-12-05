@@ -1,5 +1,6 @@
 import { Home as HomeIcon, Search, Library, User as UserIcon, Settings, ChevronRight, Music, Heart, LogOut, Bell, Globe, Edit, Upload } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
+import { ComingSoonBadge } from '@/components/ComingSoon';
 import PlaylistCover from '@/components/PlaylistCover';
 import { ImageWithFallback } from '@/components/ImageWithFallback';
 import AuthActions from '@/components/AuthActions';
@@ -51,8 +52,8 @@ export default function Profile() {
   const settingsItems = [
     { id: 0, icon: Upload, label: 'Мої треки', color: 'text-purple-400', path: '/my-tracks' },
     { id: 1, icon: Edit, label: 'Редагувати профіль', color: 'text-purple-400', path: '/edit-profile' },
-    { id: 2, icon: Globe, label: 'Мова', color: 'text-gray-400', path: '/languages' },
-    { id: 3, icon: Bell, label: 'Сповіщення', color: 'text-gray-400', path: '/notifications' },
+    { id: 2, icon: Globe, label: 'Мова', color: 'text-gray-400', path: '/languages', comingSoon: true },
+    { id: 3, icon: Bell, label: 'Сповіщення', color: 'text-gray-400', path: '/notifications', comingSoon: true },
     { id: 4, icon: LogOut, label: 'Вийти з акаунта', color: 'text-red-400', onClick: handleLogout },
   ];
 
@@ -188,6 +189,7 @@ export default function Profile() {
                 <>
                   <item.icon className={`w-5 h-5 ${item.color}`} />
                   <span className={`text-[15px] flex-1 text-left ${item.color}`}>{item.label}</span>
+                  {'comingSoon' in item && item.comingSoon ? <ComingSoonBadge /> : null}
                   <ChevronRight className="w-5 h-5 text-gray-500" />
                 </>
               );

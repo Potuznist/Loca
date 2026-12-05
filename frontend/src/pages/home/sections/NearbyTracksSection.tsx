@@ -23,7 +23,7 @@ export default function NearbyTracksSection({ tracks: nearbyTracks, onPlay }: Re
             Карта
           </Link>
           <Link
-            to="/local-news"
+            to="/feed"
             className="flex items-center gap-1 text-[13px] text-purple-400 hover:text-purple-300 transition-colors"
           >
             Усі

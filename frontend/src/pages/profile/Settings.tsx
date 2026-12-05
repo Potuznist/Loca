@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, User as UserIcon, Music, Bell, Lock, Globe, Play, Trash2, LogOut, Smartphone } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
+import { ComingSoonBadge } from '@/components/ComingSoon';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import AuthActions from '@/components/AuthActions';
@@ -12,6 +13,8 @@ type SettingItem = {
   label: string;
   subtitle?: string;
   hasChevron?: boolean;
+  /** Функція ще в розробці — показуємо бейдж «Скоро» */
+  comingSoon?: boolean;
   linkTo?: string;
   action?: () => void;
   toggle?: boolean;
@@ -67,7 +70,7 @@ export default function Settings() {
   const accountSettings = [
     { id: 1, icon: UserIcon, label: 'Редагувати профіль', subtitle: 'Змінити фото, ім\'я та біо', hasChevron: true, linkTo: '/edit-profile' },
     { id: 2, icon: Lock, label: 'Змінити пароль', hasChevron: true, linkTo: '/change-password' },
-    { id: 3, icon: Smartphone, label: 'Підключені пристрої', subtitle: '3 активних пристрої', hasChevron: true, linkTo: '/connected-devices' },
+    { id: 3, icon: Smartphone, label: 'Підключені пристрої', hasChevron: true, comingSoon: true, linkTo: '/connected-devices' },
   ];
 
   const playbackSettings = [
@@ -78,11 +81,11 @@ export default function Settings() {
   const notificationSettings = [
     { id: 1, icon: Bell, label: 'Push-сповіщення', subtitle: 'Нові треки та рекомендації', toggle: true, value: pushNotifications, onChange: setPushNotifications },
     { id: 2, icon: Bell, label: 'Email-розсилка', subtitle: 'Новини та оновлення', toggle: true, value: emailNotifications, onChange: setEmailNotifications },
-    { id: 3, icon: Bell, label: 'Переглянути сповіщення', hasChevron: true, linkTo: '/notifications' },
+    { id: 3, icon: Bell, label: 'Переглянути сповіщення', hasChevron: true, comingSoon: true, linkTo: '/notifications' },
   ];
 
   const otherSettings = [
-    { id: 1, icon: Globe, label: 'Мова', subtitle: 'Українська', hasChevron: true, linkTo: '/languages' },
+    { id: 1, icon: Globe, label: 'Мова', subtitle: 'Українська', hasChevron: true, comingSoon: true, linkTo: '/languages' },
     { id: 2, icon: Trash2, label: 'Очистити кеш', subtitle: cacheSize, hasChevron: true, action: handleClearCache },
     { id: 3, icon: LogOut, label: 'Вийти з акаунта', hasChevron: true, action: handleLogout },
   ];
@@ -134,7 +137,10 @@ export default function Settings() {
         <div className="flex items-center gap-3 flex-1 min-w-0">
           <item.icon className="w-5 h-5 text-gray-400 flex-shrink-0" />
           <div className="flex-1 min-w-0 text-left">
-            <p className="text-[15px] text-white">{item.label}</p>
+            <p className="flex items-center gap-2 text-[15px] text-white">
+              {item.label}
+              {item.comingSoon ? <ComingSoonBadge /> : null}
+            </p>
             {item.subtitle && (
               <p className="text-[12px] text-gray-400 mt-0.5">{item.subtitle}</p>
             )}

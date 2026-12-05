@@ -16,7 +16,7 @@ export default function HomeHero({ city }: Readonly<HomeHeroProps>) {
         <div className="relative h-full flex flex-col justify-end p-6">
           <h3 className="text-[24px] font-semibold text-white mb-2">Локальні новинки</h3>
           <p className="text-[13px] text-gray-300 mb-4">{city ? `Нові треки від артистів міста ${city}` : 'Нові треки від місцевих артистів'}</p>
-          <Link to="/local-news">
+          <Link to="/feed">
             <button type="button" className="w-32 h-10 rounded-full bg-gradient-to-r from-purple-600 to-purple-500 hover:from-purple-500 hover:to-purple-400 flex items-center justify-center gap-2 shadow-lg shadow-purple-500/30 transition-all duration-200 hover:scale-[1.05]">
               <Play className="w-4 h-4 text-white fill-white" />
               <span className="text-[14px] font-medium text-white">Слухати</span>
