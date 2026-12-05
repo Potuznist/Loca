@@ -305,7 +305,6 @@ public sealed class TracksController : ControllerBase
             Duration = request.Duration,
             LocationName = request.LocationName?.Trim() ?? string.Empty,
             CoverImageUrl = request.CoverImageUrl,
-            AlbumName = album.Title,
             OwnerId = User.GetUserId(),
             Legend = string.IsNullOrWhiteSpace(request.Legend) ? null : request.Legend.Trim(),
         };

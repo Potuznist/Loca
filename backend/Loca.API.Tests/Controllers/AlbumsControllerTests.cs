@@ -28,8 +28,8 @@ public sealed class AlbumsControllerTests
         var album = new Album { Id = Guid.NewGuid(), Title = "Album", ArtistName = "Artist" };
         db.Albums.Add(album);
         db.Tracks.AddRange(
-            new Track { Title = "One", ArtistName = "Artist", AlbumName = "Album", AlbumId = album.Id, Duration = 11, StorageFileKey = "tracks/1.mp3", CreatedAt = DateTime.UtcNow.AddDays(-2) },
-            new Track { Title = "Two", ArtistName = "Artist", AlbumName = "Album", AlbumId = album.Id, Duration = 13, StorageFileKey = "tracks/2.mp3", CreatedAt = DateTime.UtcNow.AddDays(-1) });
+            new Track { Title = "One", ArtistName = "Artist", AlbumId = album.Id, Duration = 11, StorageFileKey = "tracks/1.mp3", CreatedAt = DateTime.UtcNow.AddDays(-2) },
+            new Track { Title = "Two", ArtistName = "Artist", AlbumId = album.Id, Duration = 13, StorageFileKey = "tracks/2.mp3", CreatedAt = DateTime.UtcNow.AddDays(-1) });
         await db.SaveChangesAsync();
 
         var result = await CreateController(db).GetAll();
@@ -54,8 +54,8 @@ public sealed class AlbumsControllerTests
         var empty = new Album { Id = Guid.NewGuid(), Title = "Empty", ArtistName = "C" };
         db.Albums.AddRange(first, second, empty);
         db.Tracks.AddRange(
-            new Track { Title = "One", ArtistName = "A", AlbumName = "Home", AlbumId = first.Id, Duration = 1, StorageFileKey = "tracks/1.mp3" },
-            new Track { Title = "Two", ArtistName = "B", AlbumName = "Home", AlbumId = second.Id, Duration = 1, StorageFileKey = "tracks/2.mp3" });
+            new Track { Title = "One", ArtistName = "A", AlbumId = first.Id, Duration = 1, StorageFileKey = "tracks/1.mp3" },
+            new Track { Title = "Two", ArtistName = "B", AlbumId = second.Id, Duration = 1, StorageFileKey = "tracks/2.mp3" });
         await db.SaveChangesAsync();
 
         var result = await CreateController(db).GetAll();
@@ -73,9 +73,9 @@ public sealed class AlbumsControllerTests
         var other = new Album { Id = Guid.NewGuid(), Title = "Album", ArtistName = "Someone else" };
         db.Albums.AddRange(album, other);
         db.Tracks.AddRange(
-            new Track { Title = "One", ArtistName = "Artist", AlbumName = "Album", Duration = 11, StorageFileKey = "tracks/1.mp3", AlbumId = album.Id, CreatedAt = DateTime.UtcNow.AddDays(-2), Legend = "Story" },
-            new Track { Title = "Two", ArtistName = "Artist", AlbumName = "Album", Duration = 13, StorageFileKey = "tracks/2.mp3", AlbumId = album.Id, CreatedAt = DateTime.UtcNow.AddDays(-1) },
-            new Track { Title = "Foreign", ArtistName = "Someone else", AlbumName = "Album", Duration = 7, StorageFileKey = "tracks/3.mp3", AlbumId = other.Id });
+            new Track { Title = "One", ArtistName = "Artist", Duration = 11, StorageFileKey = "tracks/1.mp3", AlbumId = album.Id, CreatedAt = DateTime.UtcNow.AddDays(-2), Legend = "Story" },
+            new Track { Title = "Two", ArtistName = "Artist", Duration = 13, StorageFileKey = "tracks/2.mp3", AlbumId = album.Id, CreatedAt = DateTime.UtcNow.AddDays(-1) },
+            new Track { Title = "Foreign", ArtistName = "Someone else", Duration = 7, StorageFileKey = "tracks/3.mp3", AlbumId = other.Id });
         await db.SaveChangesAsync();
 
         var result = await CreateController(db).GetAlbumTracks(album.Id);
@@ -106,7 +106,7 @@ public sealed class AlbumsControllerTests
         await using var db = CreateDbContext();
         var album = new Album { Id = Guid.NewGuid(), Title = "Album", ArtistName = "Artist" };
         db.Albums.Add(album);
-        db.Tracks.Add(new Track { Title = "One", ArtistName = "Artist", AlbumName = "Album", AlbumId = album.Id, Duration = 1, StorageFileKey = "tracks/1.mp3", LocationName = "Kyiv" });
+        db.Tracks.Add(new Track { Title = "One", ArtistName = "Artist", AlbumId = album.Id, Duration = 1, StorageFileKey = "tracks/1.mp3", LocationName = "Kyiv" });
         await db.SaveChangesAsync();
 
         var result = await CreateController(db).GetMapData();

@@ -71,7 +71,7 @@ backend/
 │   │   └── StorageController   # Presigned PUT URLs (audio + jpeg/png/webp covers); GET download-url only for keys referenced by tracks/albums; DELETE /{**key} (`tracks/` keys only, owner of linked track/album) [Authorize]
 │   ├── Services/
 │   │   ├── MinioStorageService # IStorageService — AWSSDK.S3, ForcePathStyle=true
-│   │   ├── TrackSyncService    # ITrackSyncService — imports bucket mp3s into the catalog (behind POST /api/tracks/sync); album = get-or-create by (AlbumName, ArtistName)
+│   │   ├── TrackSyncService    # ITrackSyncService — imports bucket mp3s into the catalog (behind POST /api/tracks/sync); album = get-or-create by (ID3 album tag, artist)
 │   │   ├── TrackDtoMapper      # ITrackDtoMapper — the only Track → TrackResponseDto mapping + presigning (logs failures, returns null)
 │   │   ├── AudioMetadataReader # IAudioMetadataReader — ID3 tags + duration via TagLib#, never throws (except cancellation)
 │   │   ├── StorageKeys         # Shared rule: user uploads live under `tracks/`, no `..`

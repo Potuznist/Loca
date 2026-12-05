@@ -361,7 +361,7 @@ public sealed class TracksControllerTests
     }
 
     [Fact]
-    public async Task Create_ShouldSetOwnerAndAlbumName_AndTolerateNullLocation()
+    public async Task Create_ShouldSetOwnerAndAlbum_AndTolerateNullLocation()
     {
         await using var db = CreateDbContext();
         var album = new Album { Id = Guid.NewGuid(), Title = "My Album", ArtistName = "A" };
@@ -385,7 +385,7 @@ public sealed class TracksControllerTests
         result.Result.Should().BeOfType<CreatedAtActionResult>();
         var saved = await db.Tracks.SingleAsync();
         saved.OwnerId.Should().Be(userId);
-        saved.AlbumName.Should().Be("My Album");
+        saved.AlbumId.Should().Be(album.Id);
         saved.LocationName.Should().BeEmpty();
     }
 

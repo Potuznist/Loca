@@ -72,7 +72,7 @@ public sealed class TrackSyncServiceTests
         var track = await db.Tracks.SingleAsync();
         track.Title.Should().Be("Real Title");
         track.ArtistName.Should().Be("Real Artist");
-        track.AlbumName.Should().Be("Real Album");
+        (await db.Albums.SingleAsync(a => a.Id == track.AlbumId)).Title.Should().Be("Real Album");
         track.Duration.Should().Be(215);
         track.CoverImageUrl.Should().Be("tracks/song.jpg");
     }
@@ -113,9 +113,9 @@ public sealed class TrackSyncServiceTests
     public async Task Sync_ShouldFillMissingMetadataOfExistingTrack()
     {
         await using var db = TestHelpers.CreateDbContext();
-        var album = new Album { Id = Guid.NewGuid(), Title = "Al", ArtistName = "A" };
+        var album = new Album { Id = Guid.NewGuid(), Title = "Unknown Album", ArtistName = "A" };
         db.Albums.Add(album);
-        db.Tracks.Add(new Track { Title = "Kept", ArtistName = "A", Duration = 0, StorageFileKey = "tracks/a.mp3", AlbumId = album.Id, AlbumName = "Unknown Album" });
+        db.Tracks.Add(new Track { Title = "Kept", ArtistName = "A", Duration = 0, StorageFileKey = "tracks/a.mp3", AlbumId = album.Id });
         await db.SaveChangesAsync();
         _storage.Setup(s => s.ListObjectKeysAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new[] { "tracks/a.mp3" });
@@ -128,7 +128,9 @@ public sealed class TrackSyncServiceTests
         var track = await db.Tracks.SingleAsync();
         track.Title.Should().Be("Kept");          // заповнені поля не перезаписуються
         track.Duration.Should().Be(99);
-        track.AlbumName.Should().Be("Tagged Album");
+        // Трек переходить в альбом з назвою з тегів, а не перейменовує спільний «Unknown Album»
+        track.AlbumId.Should().NotBe(album.Id);
+        (await db.Albums.SingleAsync(a => a.Id == track.AlbumId)).Title.Should().Be("Tagged Album");
     }
 
     private TrackSyncService CreateService(Loca.API.Data.ApplicationDbContext db) =>

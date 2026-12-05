@@ -174,7 +174,6 @@ public static class BucketInitializer
                     Id = Guid.NewGuid(),
                     Title = title,
                     ArtistName = artist,
-                    AlbumName = albumName,
                     Duration = durationSeconds,
                     StorageFileKey = trackKey,
                     CoverImageUrl = coverKey,
