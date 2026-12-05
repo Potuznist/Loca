@@ -32,6 +32,7 @@ public sealed class TrackSyncService : ITrackSyncService
             .ToList();
 
         var existingTracks = await _db.Tracks
+            .Include(track => track.Album)
             .Where(track => audioKeys.Contains(track.StorageFileKey))
             .ToListAsync(ct);
         var existingTracksByKey = existingTracks.ToDictionary(track => track.StorageFileKey, StringComparer.OrdinalIgnoreCase);
@@ -56,11 +57,11 @@ public sealed class TrackSyncService : ITrackSyncService
 
             if (existingTracksByKey.TryGetValue(audioKey, out var existingTrack))
             {
+                var needsAlbum = IsUnknownAlbum(existingTrack.Album?.Title);
                 var needsMetadata =
                     string.IsNullOrWhiteSpace(existingTrack.ArtistName) ||
                     string.IsNullOrWhiteSpace(existingTrack.Title) ||
-                    string.IsNullOrWhiteSpace(existingTrack.AlbumName) ||
-                    string.Equals(existingTrack.AlbumName, "Unknown Album", StringComparison.OrdinalIgnoreCase) ||
+                    needsAlbum ||
                     existingTrack.Duration <= 0;
                 var needsCover = string.IsNullOrWhiteSpace(existingTrack.CoverImageUrl) && !string.IsNullOrWhiteSpace(coverImageKey);
 
@@ -81,12 +82,11 @@ public sealed class TrackSyncService : ITrackSyncService
                     if (string.IsNullOrWhiteSpace(existingTrack.Title))
                         existingTrack.Title = meta.Title ?? ParseTitleFromFilename(baseName);
 
-                    if (string.IsNullOrWhiteSpace(existingTrack.AlbumName) ||
-                        string.Equals(existingTrack.AlbumName, "Unknown Album", StringComparison.OrdinalIgnoreCase))
+                    if (needsAlbum)
                     {
-                        existingTrack.AlbumName = ResolveAlbumName(meta.Album, existingTrack.ArtistName, coverImageKey);
-                        var album = await GetOrCreateAlbumAsync(existingTrack.AlbumName, existingTrack.ArtistName, existingTrack.CoverImageUrl, albumCache, ct);
-                        existingTrack.AlbumId = album.Id;
+                        var resolvedAlbumName = ResolveAlbumName(meta.Album, existingTrack.ArtistName, coverImageKey);
+                        // Через навігацію, а не AlbumId: Album уже завантажено, і EF має бачити саме нове значення
+                        existingTrack.Album = await GetOrCreateAlbumAsync(resolvedAlbumName, existingTrack.ArtistName, existingTrack.CoverImageUrl, albumCache, ct);
                     }
 
                     if (existingTrack.Duration <= 0)
@@ -117,7 +117,6 @@ public sealed class TrackSyncService : ITrackSyncService
                 Duration = metadata.DurationSeconds,
                 LocationName = SyncLocationName,
                 AlbumId = trackAlbum.Id,
-                AlbumName = albumName,
                 // Імпортовані треки нікому не належать, щоб імпорт не давав права їх видаляти
                 OwnerId = null,
             };
@@ -203,6 +202,9 @@ public sealed class TrackSyncService : ITrackSyncService
 
     private static bool IsMp3File(string key)
         => string.Equals(Path.GetExtension(key), ".mp3", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsUnknownAlbum(string? title) =>
+        string.IsNullOrWhiteSpace(title) || string.Equals(title, "Unknown Album", StringComparison.OrdinalIgnoreCase);
 
     private static string ResolveAlbumName(string? extractedAlbumName, string? artistName, string? coverImageKey)
     {

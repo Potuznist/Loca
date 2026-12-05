@@ -126,9 +126,6 @@ namespace Loca.API.Migrations
                     b.Property<Guid>("AlbumId")
                         .HasColumnType("uuid");
 
-                    b.Property<string>("AlbumName")
-                        .HasColumnType("text");
-
                     b.Property<string>("ArtistName")
                         .IsRequired()
                         .HasColumnType("text");
