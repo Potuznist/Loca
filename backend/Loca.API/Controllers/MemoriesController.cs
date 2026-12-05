@@ -108,23 +108,32 @@ public sealed class MemoriesController : ControllerBase
         if (limit <= 0) limit = 20;
         if (limit > 50) limit = 50;
 
-        // Один запит замість N+1: беремо всі спогади разом з треками та авторами
-        var memories = await _db.Memories
+        // Випадкові треки зі спогадами обирає БД — не тягнемо всю таблицю спогадів
+        var trackIds = await _db.Memories
             .AsNoTracking()
-            .Include(m => m.Track)
-            .Include(m => m.User)
-            .Where(m => m.Track != null)
+            .Select(m => m.TrackId)
+            .Distinct()
+            .OrderBy(_ => EF.Functions.Random())
+            .Take(limit)
             .ToListAsync(ct);
 
-        if (memories.Count == 0)
+        if (trackIds.Count == 0)
         {
             return Ok(new List<MemoryCarouselItemDto>());
         }
 
+        // Спогади лише обраних треків, разом з треками та авторами (один запит замість N+1)
+        var memories = await _db.Memories
+            .AsNoTracking()
+            .Include(m => m.Track)
+            .Include(m => m.User)
+            .Where(m => trackIds.Contains(m.TrackId) && m.Track != null)
+            .ToListAsync(ct);
+
+        // По одному випадковому спогаду на трек, у випадковому порядку треків
         var picked = memories
             .GroupBy(m => m.TrackId)
-            .OrderBy(_ => Random.Shared.Next())
-            .Take(limit)
+            .OrderBy(g => trackIds.IndexOf(g.Key))
             .Select(g => g.ElementAt(Random.Shared.Next(g.Count())))
             .ToList();
 
