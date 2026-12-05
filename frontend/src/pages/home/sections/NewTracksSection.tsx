@@ -34,6 +34,7 @@ export default function NewTracksSection({ tracks: nearbyTracks, error, onPlay }
               <button
                 type="button"
                 onClick={() => onPlay(track)}
+                aria-label={`Відтворити ${track.title}`}
                 className="w-10 h-10 rounded-full bg-purple-600 hover:bg-purple-500 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-lg flex-shrink-0"
               >
                 <Play className="w-5 h-5 text-white fill-white" />

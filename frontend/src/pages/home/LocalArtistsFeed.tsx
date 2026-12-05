@@ -76,7 +76,7 @@ export default function LocalArtistsFeed() {
       <audio ref={audioRef} preload="auto" playsInline />
 
       <header className="absolute top-0 left-0 right-0 z-20 flex items-center justify-between px-4 pt-12 pb-4 bg-gradient-to-b from-black/80 to-transparent">
-        <Link to="/home" className="p-2 rounded-full bg-white/10 backdrop-blur-md hover:bg-white/15 transition">
+        <Link aria-label="Назад" to="/home" className="p-2 rounded-full bg-white/10 backdrop-blur-md hover:bg-white/15 transition">
           <ArrowLeft className="w-5 h-5" />
         </Link>
         <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md">

@@ -38,6 +38,7 @@ export default function FeedSlide({
         <button
           type="button"
           onClick={onTogglePlay}
+          aria-label={isActive && isPlaying ? `Пауза: ${track.title}` : `Відтворити ${track.title}`}
           className="relative aspect-square w-64 max-w-[70%] rounded-3xl overflow-hidden shadow-2xl shadow-black/50 ring-1 ring-white/10"
         >
           {cover ? (

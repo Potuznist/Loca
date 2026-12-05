@@ -51,7 +51,7 @@ export default function FullScreenPlayer({ track, title, artist, like, memories:
   return (
     <div className="fixed inset-0 z-50 h-[100dvh] overflow-hidden bg-black text-white">
       <div className="relative flex h-full flex-col px-4 py-6">
-        <Link to="/home" className="absolute left-4 top-6 rounded-full bg-black/40 p-2">
+        <Link to="/home" aria-label="Згорнути плеєр" className="absolute left-4 top-6 rounded-full bg-black/40 p-2">
           <ChevronsDown className="h-5 w-5 text-white" />
         </Link>
 
@@ -81,6 +81,7 @@ export default function FullScreenPlayer({ track, title, artist, like, memories:
               step={0.1}
               value={duration > 0 ? currentTime : 0}
               onChange={(e) => seek(Number(e.target.value))}
+              aria-label="Позиція треку"
               className="w-full max-w-2xl"
             />
 
@@ -96,20 +97,20 @@ export default function FullScreenPlayer({ track, title, artist, like, memories:
                 <Sparkles className="w-3.5 h-3.5" />
                 Легенда
               </button>
-              <button onClick={() => setShowMemoryInput((s) => !s)} className={`p-2 rounded-full ${showMemoryInput ? 'text-purple-400' : 'text-gray-300 hover:text-white'}`} title="Додати спогад"><Cloud className="h-6 w-6" /></button>
-              <button onClick={toggleShuffle} className={`p-2 rounded-full ${isShuffleEnabled ? 'bg-white/10 text-purple-300' : 'text-white'}`}><Shuffle className="h-6 w-6" /></button>
-              <button onClick={playPrevious} className="p-2 rounded-full text-white"><SkipBack className="h-8 w-8" /></button>
+              <button onClick={() => setShowMemoryInput((s) => !s)} aria-label="Додати спогад" aria-pressed={showMemoryInput} className={`p-2 rounded-full ${showMemoryInput ? 'text-purple-400' : 'text-gray-300 hover:text-white'}`} title="Додати спогад"><Cloud className="h-6 w-6" /></button>
+              <button onClick={toggleShuffle} aria-label="Перемішати" aria-pressed={isShuffleEnabled} className={`p-2 rounded-full ${isShuffleEnabled ? 'bg-white/10 text-purple-300' : 'text-white'}`}><Shuffle className="h-6 w-6" /></button>
+              <button onClick={playPrevious} aria-label="Попередній трек" className="p-2 rounded-full text-white"><SkipBack className="h-8 w-8" /></button>
             </div>
 
             <div className="mx-6 flex items-center justify-center">
-              <button onClick={togglePlay} className="h-14 w-14 rounded-full bg-white text-black flex items-center justify-center shadow-lg shadow-black/30">{isPlaying ? <Pause className="h-6 w-6" /> : <Play className="h-6 w-6" />}</button>
+              <button onClick={togglePlay} aria-label={isPlaying ? 'Пауза' : 'Відтворити'} className="h-14 w-14 rounded-full bg-white text-black flex items-center justify-center shadow-lg shadow-black/30">{isPlaying ? <Pause className="h-6 w-6" /> : <Play className="h-6 w-6" />}</button>
             </div>
 
             <div className="flex-1 flex justify-start items-center gap-4">
-              <button onClick={playNext} className="p-2 rounded-full text-white"><SkipForward className="h-8 w-8" /></button>
-              <button onClick={like.toggleLike} disabled={like.likeBusy} className={`p-2 rounded-full ${likeButtonClass(like)}`}><Heart className="h-6 w-6" /></button>
-              <button onClick={toggleRepeat} className={`p-2 rounded-full ${isRepeating ? 'bg-white/10 text-purple-300' : 'text-white'}`}><Repeat className="h-6 w-6" /></button>
-              <button onClick={openPlaylistModal} className="p-2 rounded-full text-white" title="Додати до плейлиста">
+              <button onClick={playNext} aria-label="Наступний трек" className="p-2 rounded-full text-white"><SkipForward className="h-8 w-8" /></button>
+              <button onClick={like.toggleLike} disabled={like.likeBusy} aria-label={like.isLiked ? 'Видалити з улюблених' : 'Додати до улюблених'} aria-pressed={like.isLiked} className={`p-2 rounded-full ${likeButtonClass(like)}`}><Heart className="h-6 w-6" /></button>
+              <button onClick={toggleRepeat} aria-label="Повтор" aria-pressed={isRepeating} className={`p-2 rounded-full ${isRepeating ? 'bg-white/10 text-purple-300' : 'text-white'}`}><Repeat className="h-6 w-6" /></button>
+              <button onClick={openPlaylistModal} className="p-2 rounded-full text-white" aria-label="Додати до плейлиста" title="Додати до плейлиста">
                 <ListMusic className="h-6 w-6" />
               </button>
             </div>
@@ -117,7 +118,7 @@ export default function FullScreenPlayer({ track, title, artist, like, memories:
 
           <div className="mt-6 flex items-center justify-center gap-2">
             <Volume2 className="h-5 w-5 text-gray-300" />
-            <input type="range" min={0} max={1} step={0.01} value={volume} onChange={(e) => setVolume(Number(e.target.value))} className="w-48" />
+            <input type="range" min={0} max={1} step={0.01} value={volume} onChange={(e) => setVolume(Number(e.target.value))} aria-label="Гучність" className="w-48" />
           </div>
         </div>
 

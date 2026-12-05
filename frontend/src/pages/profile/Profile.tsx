@@ -72,7 +72,7 @@ export default function Profile() {
         <div className="flex items-center justify-between">
           <h1 className="text-[24px] font-semibold text-white">Профіль</h1>
           <div className="flex items-center gap-2">
-            <Link to="/settings" className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors">
+            <Link to="/settings" aria-label="Налаштування" className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors">
               <Settings className="w-5 h-5 text-gray-400" />
             </Link>
             <AuthActions compact />
