@@ -113,7 +113,7 @@ public sealed class MemoriesControllerTests
         items.Should().ContainSingle().Which.MemoryContent.Should().Be("Mine");
     }
 
-    private MemoriesController CreateController(ApplicationDbContext db) => new(db, _mockStorage.Object);
+    private MemoriesController CreateController(ApplicationDbContext db) => new(db, TestHelpers.CreateMapper(_mockStorage.Object));
 
     private static ApplicationDbContext CreateDbContext()
     {

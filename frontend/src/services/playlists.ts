@@ -51,7 +51,7 @@ export type PlaylistDetailResponseDto = PlaylistResponseDto & {
     title: string;
     artistName: string;
     duration: number;
-    coverImageUrl: string;
+    coverImageUrl?: string | null;
     streamUrl?: string | null;
     locationName?: string;
     isLiked?: boolean;

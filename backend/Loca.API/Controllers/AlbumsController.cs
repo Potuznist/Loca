@@ -18,11 +18,13 @@ public sealed class AlbumsController : ControllerBase
 {
     private readonly ApplicationDbContext _db;
     private readonly IStorageService _storageService;
+    private readonly ITrackDtoMapper _mapper;
 
-    public AlbumsController(ApplicationDbContext db, IStorageService storageService)
+    public AlbumsController(ApplicationDbContext db, IStorageService storageService, ITrackDtoMapper mapper)
     {
         _db = db;
         _storageService = storageService;
+        _mapper = mapper;
     }
 
     [HttpGet]
@@ -44,20 +46,8 @@ public sealed class AlbumsController : ControllerBase
             var albumName = group.Key;
             var first = group.OrderByDescending(t => t.CreatedAt).FirstOrDefault();
             var artistName = first?.ArtistName ?? string.Empty;
-            string? coverUrl = null;
-
             var coverSource = group.FirstOrDefault(track => !string.IsNullOrWhiteSpace(track.CoverImageUrl))?.CoverImageUrl;
-            if (!string.IsNullOrWhiteSpace(coverSource))
-            {
-                try
-                {
-                    coverUrl = await _storageService.GenerateDownloadUrlAsync(coverSource, ct);
-                }
-                catch
-                {
-                    coverUrl = null;
-                }
-            }
+            var coverUrl = await _mapper.TryPresignAsync(coverSource, ct);
 
             results.Add(new AlbumResponseDto
             {
@@ -167,33 +157,7 @@ public sealed class AlbumsController : ControllerBase
 
         var dtos = new List<TrackResponseDto>();
         foreach (var track in tracks)
-        {
-            string? streamUrl = null;
-            string? coverImageUrl = null;
-
-            if (!string.IsNullOrWhiteSpace(track.StorageFileKey))
-            {
-                try { streamUrl = await _storageService.GenerateDownloadUrlAsync(track.StorageFileKey, ct); } catch { streamUrl = null; }
-            }
-
-            if (!string.IsNullOrWhiteSpace(track.CoverImageUrl))
-            {
-                try { coverImageUrl = await _storageService.GenerateDownloadUrlAsync(track.CoverImageUrl, ct); } catch { coverImageUrl = null; }
-            }
-
-            dtos.Add(new TrackResponseDto
-            {
-                Id = track.Id,
-                Title = track.Title,
-                ArtistName = track.ArtistName,
-                CoverImageUrl = coverImageUrl,
-                Duration = track.Duration,
-                LocationName = track.LocationName,
-                AlbumId = track.AlbumId,
-                StreamUrl = streamUrl,
-                IsLiked = likedIds?.Contains(track.Id) ?? false,
-            });
-        }
+            dtos.Add(await _mapper.MapAsync(track, likedIds?.Contains(track.Id) ?? false, ct));
 
         var first = tracks.First();
         var result = new AlbumWithTracksResponseDto
@@ -243,12 +207,7 @@ public sealed class AlbumsController : ControllerBase
             {
                 var coverSource = albumGroup
                     .FirstOrDefault(t => !string.IsNullOrWhiteSpace(t.CoverImageUrl))?.CoverImageUrl;
-                string? coverUrl = null;
-                if (!string.IsNullOrWhiteSpace(coverSource))
-                {
-                    try { coverUrl = await _storageService.GenerateDownloadUrlAsync(coverSource, ct); }
-                    catch { coverUrl = null; }
-                }
+                var coverUrl = await _mapper.TryPresignAsync(coverSource, ct);
 
                 albums.Add(new AlbumMapDto
                 {
