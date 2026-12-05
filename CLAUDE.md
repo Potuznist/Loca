@@ -64,20 +64,21 @@ backend/
 │   ├── Controllers/            # Thin, sealed; query EF Core directly (no repository layer)
 │   │   ├── AuthController      # POST /api/auth/register, POST /api/auth/login — BCrypt + JWT
 │   │   ├── TracksController    # GET /nearby, /feed, /liked, /mine, /random, /{id}; POST (sets OwnerId, key must start with tracks/), DELETE /{id} (owner only; removes orphaned MinIO objects + empty album); POST /{id}/like (toggle); POST /sync [Authorize, Development only]
-│   │   ├── AlbumsController    # GET /api/albums (grouped by AlbumName), GET /{albumName}/tracks, GET /map-data; POST (creates Album, returns real Id) [Authorize]
+│   │   ├── AlbumsController    # GET /api/albums (Album rows with tracks), GET /{id:guid}/tracks, GET /map-data; POST (creates Album, returns real Id) [Authorize]
 │   │   ├── UsersController     # GET/PUT /api/users/me (email, city, username), PUT /me/location, PUT /me/password (min 8) [all Authorize]
 │   │   ├── PlaylistsController # CRUD /api/playlists + POST/DELETE /{id}/tracks/{trackId} [Authorize]
 │   │   ├── MemoriesController  # /api/tracks/{id}/memories(/random|/mine), /api/memories/carousel, /api/memories/mine
 │   │   └── StorageController   # Presigned PUT URLs (audio + jpeg/png/webp covers); GET download-url only for keys referenced by tracks/albums; DELETE /{**key} (`tracks/` keys only, owner of linked track/album) [Authorize]
 │   ├── Services/
 │   │   ├── MinioStorageService # IStorageService — AWSSDK.S3, ForcePathStyle=true
-│   │   ├── TrackSyncService    # ITrackSyncService — imports bucket mp3s into the catalog (behind POST /api/tracks/sync)
+│   │   ├── TrackSyncService    # ITrackSyncService — imports bucket mp3s into the catalog (behind POST /api/tracks/sync); album = get-or-create by (AlbumName, ArtistName)
+│   │   ├── TrackDtoMapper      # ITrackDtoMapper — the only Track → TrackResponseDto mapping + presigning (logs failures, returns null)
 │   │   ├── AudioMetadataReader # IAudioMetadataReader — ID3 tags + duration via TagLib#, never throws (except cancellation)
 │   │   ├── StorageKeys         # Shared rule: user uploads live under `tracks/`, no `..`
 │   │   ├── TokenService, NominatimGeocodingService
 │   │   └── BucketInitializer   # Auto-creates `loca-audio-files` bucket on startup + Development seed
 │   ├── Extensions/             # ClaimsPrincipal.GetUserId()
-│   ├── Interfaces/             # IStorageService, ITrackSyncService, IAudioMetadataReader, ITokenService, IGeocodingService
+│   ├── Interfaces/             # IStorageService, ITrackSyncService, ITrackDtoMapper, IAudioMetadataReader, ITokenService, IGeocodingService
 │   ├── Data/ApplicationDbContext.cs
 │   ├── Models/                 # User, Track, Album
 │   ├── DTOs/
@@ -119,7 +120,7 @@ frontend/src/
 
 **Imports**: use the `@/` alias (→ `src/`, configured in both `vite.config.ts` and `tsconfig.json`) for anything outside the current folder; `./` only for siblings.
 
-**API client**: `apiRequest<T>` in `services/api.ts` auto-attaches Bearer token from localStorage. Throws `ApiError` (with `.status` and `.details.errors` for validation) on non-2xx. Backend URL via `VITE_API_BASE_URL` env var (default `http://localhost:5115`).
+**API client**: `apiRequest<T>` in `services/api.ts` auto-attaches Bearer token from localStorage. Throws `ApiError` (with `.status` and `.details.errors` for validation) on non-2xx. Backend URL via `VITE_API_BASE_URL` env var (default `''` — relative `/api`, proxied by Vite dev server to `http://localhost:5115`).
 
 **Auth state**: `AuthContext` decodes JWT client-side (no refresh token). `useAuth()` hook exposes `{ user, isAuthenticated, signIn, logout }`. Token expiry checked on mount and on `storage` events (multi-tab sync).
 

@@ -49,7 +49,6 @@ jobs:
           node-version: 22
 
       - name: Install
-        # pnpm-lock.yaml не зберігається в репозиторії
         run: pnpm install --frozen-lockfile
 
       - name: Typecheck

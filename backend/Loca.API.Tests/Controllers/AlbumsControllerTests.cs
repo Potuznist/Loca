@@ -22,43 +22,102 @@ public sealed class AlbumsControllerTests
     }
 
     [Fact]
-    public async Task GetAll_ShouldIncludeTotalDurationSeconds()
+    public async Task GetAll_ShouldReturnRealAlbumIdWithAggregates()
     {
         await using var db = CreateDbContext();
+        var album = new Album { Id = Guid.NewGuid(), Title = "Album", ArtistName = "Artist" };
+        db.Albums.Add(album);
         db.Tracks.AddRange(
-            new Track { Title = "One", ArtistName = "Artist", AlbumName = "Album", Duration = 11, StorageFileKey = "tracks/1.mp3", CreatedAt = DateTime.UtcNow.AddDays(-2) },
-            new Track { Title = "Two", ArtistName = "Artist", AlbumName = "Album", Duration = 13, StorageFileKey = "tracks/2.mp3", CreatedAt = DateTime.UtcNow.AddDays(-1) });
+            new Track { Title = "One", ArtistName = "Artist", AlbumName = "Album", AlbumId = album.Id, Duration = 11, StorageFileKey = "tracks/1.mp3", CreatedAt = DateTime.UtcNow.AddDays(-2) },
+            new Track { Title = "Two", ArtistName = "Artist", AlbumName = "Album", AlbumId = album.Id, Duration = 13, StorageFileKey = "tracks/2.mp3", CreatedAt = DateTime.UtcNow.AddDays(-1) });
         await db.SaveChangesAsync();
 
-        var controller = CreateController(db);
-        var result = await controller.GetAll();
+        var result = await CreateController(db).GetAll();
 
         var ok = result.Result.Should().BeOfType<OkObjectResult>().Subject;
         var albums = ok.Value.Should().BeAssignableTo<IReadOnlyList<AlbumResponseDto>>().Subject;
 
-        albums.Should().ContainSingle();
-        albums.Single().TotalDurationSeconds.Should().Be(24);
-        albums.Single().TrackCount.Should().Be(2);
+        var single = albums.Should().ContainSingle().Subject;
+        single.Id.Should().Be(album.Id);
+        single.Title.Should().Be("Album");
+        single.ArtistName.Should().Be("Artist");
+        single.TotalDurationSeconds.Should().Be(24);
+        single.TrackCount.Should().Be(2);
     }
 
     [Fact]
-    public async Task GetAlbumTracks_ShouldIncludeTotalDurationSeconds()
+    public async Task GetAll_ShouldNotMergeSameTitleFromDifferentArtists_AndSkipEmptyAlbums()
     {
         await using var db = CreateDbContext();
-        var albumId = Guid.NewGuid();
+        var first = new Album { Id = Guid.NewGuid(), Title = "Home", ArtistName = "A" };
+        var second = new Album { Id = Guid.NewGuid(), Title = "Home", ArtistName = "B" };
+        var empty = new Album { Id = Guid.NewGuid(), Title = "Empty", ArtistName = "C" };
+        db.Albums.AddRange(first, second, empty);
         db.Tracks.AddRange(
-            new Track { Title = "One", ArtistName = "Artist", AlbumName = "Album", Duration = 11, StorageFileKey = "tracks/1.mp3", AlbumId = albumId, CreatedAt = DateTime.UtcNow.AddDays(-2) },
-            new Track { Title = "Two", ArtistName = "Artist", AlbumName = "Album", Duration = 13, StorageFileKey = "tracks/2.mp3", AlbumId = albumId, CreatedAt = DateTime.UtcNow.AddDays(-1) });
+            new Track { Title = "One", ArtistName = "A", AlbumName = "Home", AlbumId = first.Id, Duration = 1, StorageFileKey = "tracks/1.mp3" },
+            new Track { Title = "Two", ArtistName = "B", AlbumName = "Home", AlbumId = second.Id, Duration = 1, StorageFileKey = "tracks/2.mp3" });
         await db.SaveChangesAsync();
 
-        var controller = CreateController(db);
-        var result = await controller.GetAlbumTracks("Album");
+        var result = await CreateController(db).GetAll();
+
+        var albums = result.Result.Should().BeOfType<OkObjectResult>().Subject
+            .Value.Should().BeAssignableTo<IReadOnlyList<AlbumResponseDto>>().Subject;
+        albums.Select(a => a.Id).Should().BeEquivalentTo(new[] { first.Id, second.Id });
+    }
+
+    [Fact]
+    public async Task GetAlbumTracks_ShouldReturnOnlyTracksOfThatAlbum()
+    {
+        await using var db = CreateDbContext();
+        var album = new Album { Id = Guid.NewGuid(), Title = "Album", ArtistName = "Artist" };
+        var other = new Album { Id = Guid.NewGuid(), Title = "Album", ArtistName = "Someone else" };
+        db.Albums.AddRange(album, other);
+        db.Tracks.AddRange(
+            new Track { Title = "One", ArtistName = "Artist", AlbumName = "Album", Duration = 11, StorageFileKey = "tracks/1.mp3", AlbumId = album.Id, CreatedAt = DateTime.UtcNow.AddDays(-2), Legend = "Story" },
+            new Track { Title = "Two", ArtistName = "Artist", AlbumName = "Album", Duration = 13, StorageFileKey = "tracks/2.mp3", AlbumId = album.Id, CreatedAt = DateTime.UtcNow.AddDays(-1) },
+            new Track { Title = "Foreign", ArtistName = "Someone else", AlbumName = "Album", Duration = 7, StorageFileKey = "tracks/3.mp3", AlbumId = other.Id });
+        await db.SaveChangesAsync();
+
+        var result = await CreateController(db).GetAlbumTracks(album.Id);
 
         var ok = result.Result.Should().BeOfType<OkObjectResult>().Subject;
-        var album = ok.Value.Should().BeOfType<AlbumWithTracksResponseDto>().Subject;
+        var dto = ok.Value.Should().BeOfType<AlbumWithTracksResponseDto>().Subject;
 
-        album.TotalDurationSeconds.Should().Be(24);
-        album.Tracks.Should().HaveCount(2);
+        dto.Id.Should().Be(album.Id);
+        dto.ArtistName.Should().Be("Artist");
+        dto.TotalDurationSeconds.Should().Be(24);
+        dto.Tracks.Select(t => t.Title).Should().Equal("Two", "One");
+        dto.Tracks.Single(t => t.Title == "One").Legend.Should().Be("Story");
+    }
+
+    [Fact]
+    public async Task GetAlbumTracks_ShouldReturnNotFound_WhenAlbumMissing()
+    {
+        await using var db = CreateDbContext();
+
+        var result = await CreateController(db).GetAlbumTracks(Guid.NewGuid());
+
+        result.Result.Should().BeOfType<NotFoundResult>();
+    }
+
+    [Fact]
+    public async Task GetMapData_ShouldUseRealAlbumIds()
+    {
+        await using var db = CreateDbContext();
+        var album = new Album { Id = Guid.NewGuid(), Title = "Album", ArtistName = "Artist" };
+        db.Albums.Add(album);
+        db.Tracks.Add(new Track { Title = "One", ArtistName = "Artist", AlbumName = "Album", AlbumId = album.Id, Duration = 1, StorageFileKey = "tracks/1.mp3", LocationName = "Kyiv" });
+        await db.SaveChangesAsync();
+
+        var result = await CreateController(db).GetMapData();
+
+        var entries = result.Result.Should().BeOfType<OkObjectResult>().Subject
+            .Value.Should().BeAssignableTo<IReadOnlyList<ArtistMapEntryDto>>().Subject;
+        var entry = entries.Should().ContainSingle().Subject;
+        entry.LocationName.Should().Be("Kyiv");
+        var mapAlbum = entry.Albums.Should().ContainSingle().Subject;
+        mapAlbum.Id.Should().Be(album.Id);
+        mapAlbum.Title.Should().Be("Album");
     }
 
     [Fact]

@@ -14,9 +14,8 @@ export async function getAlbums() {
   return apiRequest<AlbumResponseDto[]>('/api/albums');
 }
 
-export async function getAlbumTracks(albumName: string) {
-  const encodedAlbumName = encodeURIComponent(albumName.trim());
-  return apiRequest<AlbumWithTracksResponseDto>(`/api/albums/${encodedAlbumName}/tracks`);
+export async function getAlbumTracks(albumId: string) {
+  return apiRequest<AlbumWithTracksResponseDto>(`/api/albums/${encodeURIComponent(albumId)}/tracks`);
 }
 
 export async function getArtistsMapData() {

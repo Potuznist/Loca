@@ -139,7 +139,7 @@ export const router = createBrowserRouter([
         ...privateRoute(Album),
       },
       {
-        path: "/library/albums/:albumName",
+        path: "/library/albums/:albumId",
         ...privateRoute(Album),
       },
       {

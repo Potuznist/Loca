@@ -10,8 +10,6 @@ namespace Loca.API.Services;
 // Службовий інструмент для локальної розробки (endpoint доступний лише в Development).
 public sealed class TrackSyncService : ITrackSyncService
 {
-    private const string SyncAlbumTitle = "Synced Tracks";
-    private const string SyncAlbumArtist = "Loca Import";
     private const string SyncLocationName = "Synced";
 
     private readonly ApplicationDbContext _db;
@@ -38,7 +36,8 @@ public sealed class TrackSyncService : ITrackSyncService
             .ToListAsync(ct);
         var existingTracksByKey = existingTracks.ToDictionary(track => track.StorageFileKey, StringComparer.OrdinalIgnoreCase);
         var imageKeysByBaseName = BuildImageLookup(objectKeys);
-        var syncAlbum = await GetOrCreateSyncAlbumAsync(ct);
+        // Альбоми, знайдені або створені під час цього імпорту (ще не збережені в БД)
+        var albumCache = new Dictionary<(string Title, string Artist), Album>();
 
         // Пісні, які вже є в каталозі (напр. повторно засіяні під іншим ключем), не імпортуємо вдруге
         var knownSongs = (await _db.Tracks.AsNoTracking()
@@ -84,7 +83,11 @@ public sealed class TrackSyncService : ITrackSyncService
 
                     if (string.IsNullOrWhiteSpace(existingTrack.AlbumName) ||
                         string.Equals(existingTrack.AlbumName, "Unknown Album", StringComparison.OrdinalIgnoreCase))
+                    {
                         existingTrack.AlbumName = ResolveAlbumName(meta.Album, existingTrack.ArtistName, coverImageKey);
+                        var album = await GetOrCreateAlbumAsync(existingTrack.AlbumName, existingTrack.ArtistName, existingTrack.CoverImageUrl, albumCache, ct);
+                        existingTrack.AlbumId = album.Id;
+                    }
 
                     if (existingTrack.Duration <= 0)
                         existingTrack.Duration = meta.DurationSeconds;
@@ -101,6 +104,9 @@ public sealed class TrackSyncService : ITrackSyncService
             if (!knownSongs.Add(SongKey(title, artistName)))
                 continue;
 
+            var albumName = ResolveAlbumName(metadata.Album, artistName, coverImageKey);
+            var trackAlbum = await GetOrCreateAlbumAsync(albumName, artistName, coverImageKey, albumCache, ct);
+
             var track = new Track
             {
                 Id = Guid.NewGuid(),
@@ -110,8 +116,8 @@ public sealed class TrackSyncService : ITrackSyncService
                 CoverImageUrl = coverImageKey,
                 Duration = metadata.DurationSeconds,
                 LocationName = SyncLocationName,
-                AlbumId = syncAlbum.Id,
-                AlbumName = ResolveAlbumName(metadata.Album, artistName, coverImageKey),
+                AlbumId = trackAlbum.Id,
+                AlbumName = albumName,
                 // Імпортовані треки нікому не належать, щоб імпорт не давав права їх видаляти
                 OwnerId = null,
             };
@@ -145,24 +151,31 @@ public sealed class TrackSyncService : ITrackSyncService
         return response;
     }
 
-    private async Task<Album> GetOrCreateSyncAlbumAsync(CancellationToken ct)
+    // Трек належить альбому з тією ж назвою й артистом — так само, як у сід-даних (BucketInitializer)
+    private async Task<Album> GetOrCreateAlbumAsync(
+        string title,
+        string artistName,
+        string? coverImageKey,
+        Dictionary<(string Title, string Artist), Album> cache,
+        CancellationToken ct)
     {
-        var album = await _db.Albums.FirstOrDefaultAsync(a => a.Title == SyncAlbumTitle && a.ArtistName == SyncAlbumArtist, ct);
-        if (album is not null)
+        if (cache.TryGetValue((title, artistName), out var cached))
+            return cached;
+
+        var album = await _db.Albums.FirstOrDefaultAsync(a => a.Title == title && a.ArtistName == artistName, ct);
+        if (album is null)
         {
-            return album;
+            album = new Album
+            {
+                Id = Guid.NewGuid(),
+                Title = title,
+                ArtistName = artistName,
+                CoverImageUrl = coverImageKey,
+            };
+            _db.Albums.Add(album);
         }
 
-        album = new Album
-        {
-            Id = Guid.NewGuid(),
-            Title = SyncAlbumTitle,
-            ArtistName = SyncAlbumArtist,
-            CoverImageUrl = null,
-        };
-
-        _db.Albums.Add(album);
-        await _db.SaveChangesAsync(ct);
+        cache[(title, artistName)] = album;
         return album;
     }
 
