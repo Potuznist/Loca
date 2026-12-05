@@ -1,6 +1,6 @@
-# 🎧 Loca
+# Loca
 
-**Loca** — музичний стрімінговий сервіс для локальних і регіональних артистів. Слухач бачить, що звучить у його місті, знаходить виконавців на карті, читає історії створення пісень і залишає власні спогади, пов'язані з треками.
+**Loca** is a music streaming service for local and regional artists. Listeners see what is playing in their city, find artists on a map, read the stories behind songs, and leave their own memories attached to tracks.
 
 [![CI](https://github.com/Potuznist/Loca/actions/workflows/ci.yml/badge.svg)](https://github.com/Potuznist/Loca/actions/workflows/ci.yml)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
@@ -9,113 +9,137 @@
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="200" alt="Головна">
-  <img src="docs/screenshots/now-playing.png" width="200" alt="Плеєр">
-  <img src="docs/screenshots/map.png" width="200" alt="Карта артистів">
-  <img src="docs/screenshots/memories.png" width="200" alt="Спогади слухачів">
+  <img src="docs/screenshots/home.png" width="200" alt="Home screen">
+  <img src="docs/screenshots/now-playing.png" width="200" alt="Player">
+  <img src="docs/screenshots/map.png" width="200" alt="Artists map">
+  <img src="docs/screenshots/memories.png" width="200" alt="Listener memories">
 </p>
 
-## Можливості
+## Table of contents
 
-| | Функція | Як працює |
-|---|---|---|
-| 📍 | **Музика поруч** | Стрічка треків з міста користувача з пагінацією і свайпами. Місто визначається з геолокації через зворотне геокодування Nominatim (OpenStreetMap) або вибирається вручну |
-| 🗺️ | **Карта артистів** | Артисти групуються за містом треку і показуються на Leaflet-карті з тайлами OpenStreetMap |
-| ⬆️ | **Завантаження треків** | Файл іде напряму в MinIO через presigned PUT URL, тож API не пропускає через себе мегабайти аудіо. Ліміт розміру перевіряється на сервері |
-| 📝 | **Спогади** | Короткі історії слухачів до треку; на плеєрі показується карусель спогадів |
-| 📖 | **Легенди пісень** | Автор додає історію створення треку під час завантаження |
-| ❤️ | **Лайки, плейлисти, альбоми** | Улюблені треки, власні плейлисти, бібліотека альбомів |
-| 🎲 | **Абсолютний рандом** | Випадковий трек з усієї бази, щоб вийти з бульбашки рекомендацій |
-| 🔐 | **Акаунти** | Реєстрація та вхід (JWT), профіль, зміна пароля, rate limiting на auth |
+- [Features](#features)
+- [Tech stack](#tech-stack)
+- [Architecture](#architecture)
+- [Repository structure](#repository-structure)
+- [Getting started](#getting-started)
+- [Running tests](#running-tests)
+- [Project status](#project-status)
+- [License](#license)
 
-## Стек
+## Features
 
-**Backend:** ASP.NET Core Web API (.NET 10), Entity Framework Core + PostgreSQL, MinIO (S3 API через AWSSDK.S3), JWT, TagLib# (ID3-теги), xUnit + FluentAssertions + Moq.
+- **Music nearby.** A paginated, swipeable feed of tracks from the listener's city. The city is detected from geolocation via Nominatim (OpenStreetMap) reverse geocoding, or picked manually.
+- **Artists map.** Artists are grouped by their tracks' city and shown on a Leaflet map with OpenStreetMap tiles.
+- **Track uploads.** Files go straight to MinIO through a presigned PUT URL, so the API never streams audio through itself. The size limit is enforced on the server.
+- **Memories.** Listeners attach short stories to a track; the player shows them as a carousel.
+- **Song legends.** The author can add the story behind a track when uploading it.
+- **Likes, playlists, albums.** Liked songs, user playlists and an album library.
+- **True random.** A random track from the whole catalog, to get out of the recommendation bubble.
+- **Accounts.** Sign-up and sign-in (JWT), profile, password change, rate limiting on auth endpoints.
 
-**Frontend:** React 18 + TypeScript, Vite, Tailwind CSS v4, React Router 7, Zustand (стан плеєра), Leaflet, Framer Motion.
+## Tech stack
 
-**Інфраструктура:** Docker Compose (PostgreSQL + MinIO), GitHub Actions CI (build, тести, typecheck).
+| Layer | Technologies |
+|---|---|
+| Backend | ASP.NET Core Web API (.NET 10), Entity Framework Core, PostgreSQL, MinIO (S3 API via AWSSDK.S3), JWT, TagLib# (ID3 tags) |
+| Frontend | React 18, TypeScript, Vite, Tailwind CSS v4, React Router 7, Zustand (player state), Leaflet, Framer Motion |
+| Testing | xUnit, FluentAssertions, Moq, EF Core InMemory |
+| Infrastructure | Docker Compose (PostgreSQL + MinIO), GitHub Actions CI |
 
-## Архітектура
+## Architecture
 
 ```mermaid
 flowchart LR
     UI["React SPA<br/>(Vite, :5173)"] -- "REST + JWT" --> API["ASP.NET Core API<br/>(:5115)"]
     API -- "EF Core" --> DB[("PostgreSQL")]
     API -- "presigned URLs" --> S3[("MinIO<br/>loca-audio-files")]
-    UI -- "PUT / GET аудіо та обкладинок<br/>за presigned URL" --> S3
-    API -- "координати → місто" --> OSM["Nominatim"]
+    UI -- "PUT / GET audio and covers<br/>via presigned URL" --> S3
+    API -- "coordinates → city" --> OSM["Nominatim"]
 ```
 
-Завантаження треку:
-1. Клієнт запитує `POST /api/storage/upload-url` і отримує presigned PUT URL та ключ `tracks/{guid}_{name}`.
-2. Файл завантажується напряму в MinIO, з прогресом через XHR.
-3. Клієнт викликає `POST /api/tracks` з ключем. Сервер перевіряє, що ключ виданий через upload-url, файл існує і не перевищує ліміт.
-4. Для відтворення API віддає короткоживучі presigned GET URL; плеєр оновлює їх перед кожним треком.
+### Upload flow
 
-Безпека: видаляти трек і його файли може лише власник; presigned-посилання видаються тільки на об'єкти з каталогу; секрет JWT поза Development обов'язковий і перевіряється на старті.
+1. The client calls `POST /api/storage/upload-url` and receives a presigned PUT URL and a key of the form `tracks/{guid}_{name}`.
+2. The file is uploaded directly to MinIO, with progress reported via XHR.
+3. The client calls `POST /api/tracks` with the key. The server checks that the key was issued by `upload-url`, that the object exists and that it is within the size limit.
+4. For playback the API returns short-lived presigned GET URLs; the player refreshes them before each track.
 
-## Структура репозиторію
+### Security
+
+- Only the owner can delete a track and its files.
+- Presigned URLs are issued only for objects referenced by the catalog.
+- Outside Development a JWT secret of at least 32 bytes is required and validated at startup.
+
+## Repository structure
 
 ```
 backend/
   Loca.API/            ASP.NET Core API: Controllers, Services, Models, DTOs, Migrations
-  Loca.API.Tests/      xUnit-тести контролерів і сервісів (EF InMemory + Moq)
+  Loca.API.Tests/      xUnit tests for controllers and services (EF InMemory + Moq)
   docker-compose.yml   PostgreSQL + MinIO
 frontend/src/
-  app/                 точка входу застосунку і маршрути
-  pages/<розділ>/      екрани: auth, home, player, library, memories, artists, profile, mood
-  components/          спільні компоненти
-  services/            клієнт API (fetch + JWT), presigned-завантаження
-  stores/              Zustand-стор плеєра
+  app/                 app entry point and routes
+  pages/<area>/        screens: auth, home, player, library, memories, artists, profile, mood
+  components/          shared components
+  services/            API client (fetch + JWT), presigned uploads
+  stores/              Zustand player store
 docs/screenshots/
 .github/workflows/     CI
 ```
 
-## Запуск локально
+## Getting started
 
-Потрібно: Docker, .NET 10 SDK, Node.js 22 і pnpm.
+### Prerequisites
+
+- Docker
+- .NET 10 SDK
+- Node.js 22 and pnpm
+
+### Run locally
 
 ```bash
-# 1. Інфраструктура: PostgreSQL :5432, MinIO :9000 (консоль :9001)
+# 1. Infrastructure: PostgreSQL :5432, MinIO :9000 (console :9001)
 cd backend && docker compose up -d
 
-# 2. API: http://localhost:5115, Swagger на /swagger
+# 2. API: http://localhost:5115, Swagger at /swagger
 dotnet run --project Loca.API
 
 # 3. Frontend: http://localhost:5173
 cd ../frontend && pnpm install && pnpm dev
 ```
 
-Міграції застосовуються автоматично на старті, бакет MinIO створюється сам. У Development на порожній БД створюється тестовий акаунт **`listener@loca.fm` / `listener123`**. Якщо покласти mp3 у `backend/Loca.API/SeedData/`, вони теж засіються (див. [SeedData/README.md](backend/Loca.API/SeedData/README.md)).
+Migrations are applied automatically on startup, and the MinIO bucket is created if it does not exist. In Development, an empty database is seeded with a test account: **`listener@loca.fm` / `listener123`**. MP3 files placed in `backend/Loca.API/SeedData/` are seeded too (see [SeedData/README.md](backend/Loca.API/SeedData/README.md)).
 
-Для не-Development середовища потрібен власний секрет JWT (мінімум 32 байти):
+### Configuration
+
+Any environment other than Development needs its own JWT secret (at least 32 bytes):
 
 ```bash
 cd backend/Loca.API
 dotnet user-secrets set "Jwt:SecretKey" "<random-secret>"
 ```
 
-## Тести
+## Running tests
 
 ```bash
 cd backend && dotnet test Loca.Backend.slnx
 cd frontend && pnpm typecheck
 ```
 
-CI запускає те саме на кожен push у `main` і на кожен PR.
+CI runs the same checks on every push to `main` and on every pull request.
 
-## Статус
+## Project status
 
-Реалізовано і працює з реальним API все, що перелічено в «Можливостях».
+Everything listed under [Features](#features) is implemented and works against the real API.
 
-Деякі екрани поки існують лише як UI-прототипи на статичних даних: групове прослуховування (Sync Room), сповіщення, добірки за настроєм, «Локальні новинки», підключені пристрої, частина налаштувань.
+Some screens are still UI prototypes backed by static data: group listening (Sync Room), notifications, mood playlists, "Local news", connected devices and parts of the settings.
 
-У планах:
-- синхронні кімнати прослуховування на SignalR;
-- геопошук за радіусом (PostGIS) замість міста;
-- мобільний клієнт.
+Roadmap:
 
-## Ліцензія
+- real-time listening rooms with SignalR;
+- radius-based geo search (PostGIS) instead of city matching;
+- a mobile client.
 
-[MIT](LICENSE)
+## License
+
+Released under the [MIT License](LICENSE).
