@@ -62,7 +62,7 @@ backend/
 ├── Loca.API/
 │   ├── Program.cs              # DI, auth, CORS, Swagger, bucket init
 │   ├── Controllers/            # Thin, sealed; query EF Core directly (no repository layer)
-│   │   ├── AuthController      # POST /api/auth/register, POST /api/auth/login — BCrypt + JWT
+│   │   ├── AuthController      # POST /api/auth/register, POST /api/auth/login — IPasswordService + JWT; duplicate email → 409
 │   │   ├── TracksController    # GET /nearby, /feed, /liked, /mine, /random, /{id}; POST (sets OwnerId, key must start with tracks/), DELETE /{id} (owner only; removes orphaned MinIO objects + empty album); POST /{id}/like (toggle); POST /sync [Authorize, Development only]
 │   │   ├── AlbumsController    # GET /api/albums (Album rows with tracks), GET /{id:guid}/tracks, GET /map-data; POST (creates Album, returns real Id) [Authorize]
 │   │   ├── UsersController     # GET/PUT /api/users/me (email, city, username), PUT /me/location, PUT /me/password (min 8) [all Authorize]
@@ -75,10 +75,12 @@ backend/
 │   │   ├── TrackDtoMapper      # ITrackDtoMapper — the only Track → TrackResponseDto mapping + presigning (logs failures, returns null)
 │   │   ├── AudioMetadataReader # IAudioMetadataReader — ID3 tags + duration via TagLib#, never throws (except cancellation)
 │   │   ├── StorageKeys         # Shared rule: user uploads live under `tracks/`, no `..`
+│   │   ├── PasswordService     # IPasswordService — Identity PasswordHasher + legacy BCrypt; upgrades old hashes on successful verify
+│   │   ├── MinioEndpoint       # Parses MinIO:Endpoint / MinIO:UseSsl (http vs https for client and presigned URLs)
 │   │   ├── TokenService, NominatimGeocodingService
 │   │   └── BucketInitializer   # Auto-creates `loca-audio-files` bucket on startup + Development seed
 │   ├── Extensions/             # ClaimsPrincipal.GetUserId()
-│   ├── Interfaces/             # IStorageService, ITrackSyncService, ITrackDtoMapper, IAudioMetadataReader, ITokenService, IGeocodingService
+│   ├── Interfaces/             # IStorageService, ITrackSyncService, ITrackDtoMapper, IPasswordService, IAudioMetadataReader, ITokenService, IGeocodingService
 │   ├── Data/ApplicationDbContext.cs
 │   ├── Models/                 # User, Track, Album
 │   ├── DTOs/
@@ -136,7 +138,7 @@ dotnet user-secrets set "Jwt:SecretKey" "<your-secret>"
 
 Default `appsettings.json` targets Docker Compose services:
 - PostgreSQL: `loca_admin` / `loca_password` / `loca_db` on port 5432
-- MinIO: endpoint `localhost:9000`, bucket `loca-audio-files` (auto-created)
+- MinIO: endpoint `localhost:9000`, bucket `loca-audio-files` (auto-created); `MinIO:UseSsl` (or an `https://` endpoint) switches client and presigned URLs to HTTPS
 - Upload URL TTL: 15 min (`MinIO:UploadUrlTtlMinutes`)
 - Download URL TTL: 60 min (`MinIO:DownloadUrlTtlMinutes`)
 

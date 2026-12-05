@@ -145,5 +145,47 @@ public sealed class MinioStorageServiceTests
             Times.Once);
     }
 
+    [Theory]
+    [InlineData("localhost:9000", null, Protocol.HTTP)]
+    [InlineData("localhost:9000", "true", Protocol.HTTPS)]
+    [InlineData("https://minio.example.com", null, Protocol.HTTPS)]
+    [InlineData("http://minio.example.com", "false", Protocol.HTTP)]
+    public async Task GenerateDownloadUrlAsync_ShouldUseConfiguredScheme(string endpoint, string? useSsl, Protocol expected)
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["MinIO:BucketName"] = "test-bucket",
+                ["MinIO:Endpoint"] = endpoint,
+                ["MinIO:UseSsl"] = useSsl,
+            })
+            .Build();
+        GetPreSignedUrlRequest? captured = null;
+        _mockS3.Setup(x => x.GetPreSignedURL(It.IsAny<GetPreSignedUrlRequest>()))
+            .Callback<GetPreSignedUrlRequest>(r => captured = r)
+            .Returns("signed");
+
+        await new MinioStorageService(_mockS3.Object, config).GenerateDownloadUrlAsync("tracks/a.mp3");
+
+        captured!.Protocol.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("localhost:9000", null, "localhost:9000", false)]
+    [InlineData("https://minio.example.com/", null, "minio.example.com", true)]
+    [InlineData("http://minio:9000", "true", "minio:9000", true)]
+    public void MinioEndpoint_ShouldParseHostAndScheme(string endpoint, string? useSsl, string expectedHost, bool expectedSsl)
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["MinIO:Endpoint"] = endpoint,
+                ["MinIO:UseSsl"] = useSsl,
+            })
+            .Build();
+
+        MinioEndpoint.Read(config).Should().Be((expectedHost, expectedSsl));
+    }
+
     private MinioStorageService CreateService() => new(_mockS3.Object, _configuration);
 }

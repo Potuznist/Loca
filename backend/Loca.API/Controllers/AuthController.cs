@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -6,7 +5,6 @@ using Loca.API.Data;
 using Loca.API.DTOs;
 using Loca.API.Interfaces;
 using Loca.API.Models;
-using BCrypt.Net;
 
 namespace Loca.API.Controllers;
 
@@ -17,16 +15,16 @@ public sealed class AuthController : ControllerBase
 {
     private readonly ApplicationDbContext _db;
     private readonly ITokenService _tokenService;
-    private readonly IPasswordHasher<User> _passwordHasher;
+    private readonly IPasswordService _passwords;
 
     public AuthController(
         ApplicationDbContext db,
         ITokenService tokenService,
-        IPasswordHasher<User> passwordHasher)
+        IPasswordService passwords)
     {
         _db = db;
         _tokenService = tokenService;
-        _passwordHasher = passwordHasher;
+        _passwords = passwords;
     }
 
     [HttpPost("register")]
@@ -41,7 +39,7 @@ public sealed class AuthController : ControllerBase
 
         var exists = await _db.Users.AnyAsync(u => u.Email == email, ct);
         if (exists)
-            return BadRequest(new { message = "Email already exists." });
+            return Conflict(new { message = "Email already exists." });
 
         var user = new User
         {
@@ -49,7 +47,7 @@ public sealed class AuthController : ControllerBase
             Username = string.IsNullOrWhiteSpace(request.Name) ? null : request.Name.Trim(),
             CreatedAt = DateTime.UtcNow,
         };
-        user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);
+        user.PasswordHash = _passwords.Hash(user, request.Password);
 
         _db.Users.Add(user);
         try
@@ -59,7 +57,7 @@ public sealed class AuthController : ControllerBase
         catch (DbUpdateException ex) when (ex.IsUniqueViolation())
         {
             // Одночасна реєстрація з тим самим email — спрацював унікальний індекс
-            return BadRequest(new { message = "Email already exists." });
+            return Conflict(new { message = "Email already exists." });
         }
 
         var token = _tokenService.GenerateToken(user);
@@ -80,25 +78,15 @@ public sealed class AuthController : ControllerBase
         if (user is null)
             return Unauthorized(new { message = "Invalid credentials." });
 
-        if (!VerifyPassword(user, request.Password))
+        var oldHash = user.PasswordHash;
+        if (!_passwords.Verify(user, request.Password))
             return Unauthorized(new { message = "Invalid credentials." });
+
+        // Застарілий хеш замінено на актуальний — зберігаємо
+        if (user.PasswordHash != oldHash)
+            await _db.SaveChangesAsync(ct);
 
         var token = _tokenService.GenerateToken(user);
         return Ok(new { token });
-    }
-
-    private bool VerifyPassword(User user, string password)
-    {
-        try
-        {
-            var result = _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, password);
-            if (result != PasswordVerificationResult.Failed)
-                return true;
-        }
-        catch (FormatException)
-        {
-        }
-
-        return user.PasswordHash.StartsWith("$2", StringComparison.Ordinal) && BCrypt.Net.BCrypt.Verify(password, user.PasswordHash);
     }
 }
