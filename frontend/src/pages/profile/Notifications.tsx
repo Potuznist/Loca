@@ -1,10 +1,26 @@
 import { ChevronLeft, Settings, MessageCircle, Sparkles, Users, MapPin, Music, TrendingUp, Heart, CheckCheck, UserPlus, Radio } from 'lucide-react';
 import { Link } from 'react-router';
+import type { LucideIcon } from 'lucide-react';
 import { ImageWithFallback } from '@/components/ImageWithFallback';
+
+type NotificationItem = {
+  id: number;
+  type: string;
+  icon: LucideIcon;
+  iconColor: string;
+  iconBg: string;
+  title: string;
+  message: string;
+  time: string;
+  unread: boolean;
+  important?: boolean;
+  avatar?: string;
+  cover?: string;
+};
 
 export default function Notifications() {
   // Mock notifications data
-  const notifications = {
+  const notifications: Record<string, NotificationItem[]> = {
     today: [
       {
         id: 1,
@@ -142,7 +158,7 @@ export default function Notifications() {
     ],
   };
 
-  const renderNotification = (notification: any) => {
+  const renderNotification = (notification: NotificationItem) => {
     const hasAvatar = notification.avatar;
     const hasCover = notification.cover;
 

@@ -1,7 +1,7 @@
 import { ChevronLeft, MoreVertical, Play, Shuffle, Heart } from 'lucide-react';
 import { Link } from 'react-router';
 import { ImageWithFallback } from '@/components/ImageWithFallback';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getLikedTracks } from '@/services/tracks';
 import { useAudioStore } from '@/stores/audioStore';
 import type { Track, LikedTracksCollection } from '@/types';
@@ -56,7 +56,8 @@ export default function LikedSongs() {
     };
   }, []);
 
-  const likedTracks = likedCollection?.tracks ?? [];
+  // Стабільне посилання на масив, щоб useCallback нижче не перестворювались щорендеру
+  const likedTracks = useMemo(() => likedCollection?.tracks ?? [], [likedCollection]);
   const totalTracks = likedTracks.length;
   const totalDurationSeconds = likedCollection?.totalDurationSeconds ?? 0;
 
