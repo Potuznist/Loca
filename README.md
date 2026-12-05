@@ -110,6 +110,18 @@ cd ../frontend && pnpm install && pnpm dev
 
 Migrations are applied automatically on startup, and the MinIO bucket is created if it does not exist. In Development, an empty database is seeded with a test account: **`listener@loca.fm` / `listener123`**. MP3 files placed in `backend/Loca.API/SeedData/` are seeded too (see [SeedData/README.md](backend/Loca.API/SeedData/README.md)).
 
+### Run with Docker (full stack)
+
+`docker-compose.prod.yml` builds and runs everything: PostgreSQL, MinIO, the API and the web app (nginx serves the build and proxies `/api`).
+
+```bash
+cp .env.example .env   # set JWT_SECRET, POSTGRES_PASSWORD, MINIO_ROOT_PASSWORD
+docker compose -f docker-compose.prod.yml up -d --build
+# App: http://localhost:8080 · API health: docker compose exec api wget -qO- localhost:8080/health/ready
+```
+
+The browser uploads and streams audio straight from MinIO using presigned URLs, so MinIO's port must be reachable. `MINIO_PUBLIC_ENDPOINT` is the address those URLs point to: `http://localhost:9000` locally, or your domain on a server.
+
 ### Configuration
 
 Any environment other than Development needs its own JWT secret (at least 32 bytes):
@@ -123,7 +135,7 @@ dotnet user-secrets set "Jwt:SecretKey" "<random-secret>"
 
 ```bash
 cd backend && dotnet test Loca.Backend.slnx
-cd frontend && pnpm typecheck
+cd frontend && pnpm typecheck && pnpm lint && pnpm test
 ```
 
 CI runs the same checks on every push to `main` and on every pull request.
@@ -132,7 +144,7 @@ CI runs the same checks on every push to `main` and on every pull request.
 
 Everything listed under [Features](#features) is implemented and works against the real API.
 
-Some screens are still UI prototypes backed by static data: group listening (Sync Room), notifications, mood playlists, "Local news", connected devices and parts of the settings.
+Screens without a backend yet are marked «Скоро» ("coming soon") instead of showing made-up data: group listening (Sync Room), notifications, mood playlists, "Local news", connected devices and interface languages. Some settings toggles are still visual only.
 
 Roadmap:
 

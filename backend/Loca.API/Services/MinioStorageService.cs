@@ -7,20 +7,28 @@ namespace Loca.API.Services;
 public sealed class MinioStorageService : Loca.API.Interfaces.IStorageService
 {
     private readonly IAmazonS3 _s3Client;
+    // Підписує посилання для браузера — може дивитися на публічну адресу MinIO (MinIO:PublicEndpoint)
+    private readonly IAmazonS3 _presignClient;
     private readonly string _bucketName;
     private readonly TimeSpan _uploadTtl;
     private readonly TimeSpan _downloadTtl;
     private readonly Protocol _protocol;
 
     public MinioStorageService(IAmazonS3 s3Client, IConfiguration configuration)
+        : this(s3Client, s3Client, configuration)
+    {
+    }
+
+    public MinioStorageService(IAmazonS3 s3Client, IAmazonS3 presignClient, IConfiguration configuration)
     {
         _s3Client = s3Client;
+        _presignClient = presignClient;
         _bucketName = configuration["MinIO:BucketName"]
                       ?? throw new InvalidOperationException("MinIO:BucketName is not configured.");
         _uploadTtl = TimeSpan.FromMinutes(GetConfigValue(configuration, "MinIO:UploadUrlTtlMinutes", 15));
         _downloadTtl = TimeSpan.FromMinutes(GetConfigValue(configuration, "MinIO:DownloadUrlTtlMinutes", 60));
         // Посилання мають ту ж схему, що й сам MinIO, інакше за HTTPS браузер їх заблокує
-        _protocol = MinioEndpoint.Read(configuration).UseSsl ? Protocol.HTTPS : Protocol.HTTP;
+        _protocol = MinioEndpoint.ReadPublic(configuration).UseSsl ? Protocol.HTTPS : Protocol.HTTP;
     }
 
     public Task<string> GenerateUploadUrlAsync(string fileName, string contentType, CancellationToken ct = default)
@@ -38,7 +46,7 @@ public sealed class MinioStorageService : Loca.API.Interfaces.IStorageService
         };
 
         // Підпис рахується локально, без запиту до MinIO
-        return Task.FromResult(_s3Client.GetPreSignedURL(request));
+        return Task.FromResult(_presignClient.GetPreSignedURL(request));
     }
 
     public Task<string> GenerateDownloadUrlAsync(string key, CancellationToken ct = default)
@@ -52,7 +60,7 @@ public sealed class MinioStorageService : Loca.API.Interfaces.IStorageService
             Expires = DateTime.UtcNow.Add(_downloadTtl),
         };
 
-        return Task.FromResult(_s3Client.GetPreSignedURL(request));
+        return Task.FromResult(_presignClient.GetPreSignedURL(request));
     }
 
     public async Task<IReadOnlyList<string>> ListObjectKeysAsync(CancellationToken ct = default)

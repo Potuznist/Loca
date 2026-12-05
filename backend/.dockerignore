@@ -1,0 +1,7 @@
+**/bin/
+**/obj/
+**/*.user
+Loca.API.Tests/
+Loca.API/SeedData/*.mp3
+minio/
+docker-compose.yml

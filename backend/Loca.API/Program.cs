@@ -1,5 +1,5 @@
 using Amazon.S3;
-using Amazon.Runtime;
+using Microsoft.AspNetCore.HttpOverrides;
 using Loca.API.Data;
 using Loca.API.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -19,21 +19,12 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 
+// Клієнт для роботи з MinIO зсередини (Docker: minio:9000) і окремий — для підпису посилань,
+// які відкриває браузер (MinIO:PublicEndpoint). Без PublicEndpoint обидва дивляться на одну адресу.
 builder.Services.AddSingleton<IAmazonS3>(_ =>
-{
-    var cfg = builder.Configuration;
-    var (hostAndPort, useSsl) = MinioEndpoint.Read(cfg);
-
-    var s3Config = new AmazonS3Config
-    {
-        UseHttp = !useSsl,
-        ServiceURL = $"{(useSsl ? "https" : "http")}://{hostAndPort}",
-        ForcePathStyle = true,
-        RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
-        ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED,
-    };
-    return new AmazonS3Client(cfg["MinIO:AccessKey"], cfg["MinIO:SecretKey"], s3Config);
-});
+    MinioEndpoint.CreateClient(builder.Configuration, MinioEndpoint.Read(builder.Configuration)));
+builder.Services.AddKeyedSingleton<IAmazonS3>(MinioEndpoint.PresignClientKey, (_, _) =>
+    MinioEndpoint.CreateClient(builder.Configuration, MinioEndpoint.ReadPublic(builder.Configuration)));
 
 builder.Services.AddControllers();
 
@@ -41,7 +32,10 @@ builder.Services.AddControllers();
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<ApplicationDbContext>("postgres", tags: ["ready"])
     .AddCheck<MinioHealthCheck>("minio", tags: ["ready"]);
-builder.Services.AddScoped<Loca.API.Interfaces.IStorageService, MinioStorageService>();
+builder.Services.AddScoped<Loca.API.Interfaces.IStorageService>(sp => new MinioStorageService(
+    sp.GetRequiredService<IAmazonS3>(),
+    sp.GetRequiredKeyedService<IAmazonS3>(MinioEndpoint.PresignClientKey),
+    sp.GetRequiredService<IConfiguration>()));
 builder.Services.AddScoped<Loca.API.Interfaces.ITokenService, TokenService>();
 builder.Services.AddScoped<Loca.API.Interfaces.IAudioMetadataReader, AudioMetadataReader>();
 builder.Services.AddScoped<Loca.API.Interfaces.ITrackSyncService, TrackSyncService>();
@@ -65,7 +59,10 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("FrontendDevServer", policy =>
     {
-        policy.WithOrigins("http://localhost:5173", "http://localhost:5174")
+        // Origin-и фронтенду з конфігу (Cors:AllowedOrigins); у Docker фронт і /api на одному origin
+        var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+                             ?? ["http://localhost:5173", "http://localhost:5174"];
+        policy.WithOrigins(allowedOrigins)
             .AllowAnyHeader()
             .AllowAnyMethod();
     });
@@ -155,7 +152,27 @@ builder.Services.AddSwaggerGen(options =>
     });
 });
 
+// За reverse proxy (nginx у Docker) справжній IP клієнта — у X-Forwarded-For. Без цього rate limit
+// на /api/auth рахував би всіх користувачів як одну адресу проксі. Вмикаємо лише явно: інакше заголовок
+// може підробити будь-хто.
+var behindProxy = builder.Configuration.GetValue<bool>("ReverseProxy:Enabled");
+if (behindProxy)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        // API доступне лише з мережі compose, тож довіряємо проксі в ній
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+    });
+}
+
 var app = builder.Build();
+
+if (behindProxy)
+{
+    app.UseForwardedHeaders();
+}
 
 if (app.Environment.IsDevelopment())
 {
