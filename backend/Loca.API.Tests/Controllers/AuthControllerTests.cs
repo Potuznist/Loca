@@ -18,7 +18,7 @@ public sealed class AuthControllerTests
     {
         await using var db = CreateDbContext();
         var passwordHasher = new PasswordHasher<User>();
-        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(passwordHasher));
+        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(passwordHasher), TestHelpers.RefreshTokens(db));
 
         var request = new UserRegisterRequestDto
         {
@@ -51,7 +51,7 @@ public sealed class AuthControllerTests
         });
         await db.SaveChangesAsync();
 
-        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(new PasswordHasher<User>()));
+        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(new PasswordHasher<User>()), TestHelpers.RefreshTokens(db));
         var request = new UserRegisterRequestDto
         {
             Email = " USER@EXAMPLE.COM ",
@@ -69,7 +69,7 @@ public sealed class AuthControllerTests
     public async Task Login_ShouldReturnUnauthorized_WhenUserDoesNotExist()
     {
         await using var db = CreateDbContext();
-        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(new PasswordHasher<User>()));
+        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(new PasswordHasher<User>()), TestHelpers.RefreshTokens(db));
 
         var request = new UserLoginRequestDto
         {
@@ -96,7 +96,7 @@ public sealed class AuthControllerTests
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
-        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(passwordHasher));
+        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(passwordHasher), TestHelpers.RefreshTokens(db));
         var request = new UserLoginRequestDto
         {
             Email = " user@example.com ",
@@ -122,7 +122,7 @@ public sealed class AuthControllerTests
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
-        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(passwordHasher));
+        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(passwordHasher), TestHelpers.RefreshTokens(db));
         var request = new UserLoginRequestDto
         {
             Email = " USER@example.com ",
@@ -148,7 +148,7 @@ public sealed class AuthControllerTests
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
-        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(new PasswordHasher<User>()));
+        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(new PasswordHasher<User>()), TestHelpers.RefreshTokens(db));
         var request = new UserLoginRequestDto
         {
             Email = "user@example.com",
@@ -166,6 +166,58 @@ public sealed class AuthControllerTests
             .Should().Be(PasswordVerificationResult.Success);
     }
 
+    [Fact]
+    public async Task Login_ShouldReturnRefreshToken_ThatCanBeExchanged()
+    {
+        await using var db = CreateDbContext();
+        var hasher = new PasswordHasher<User>();
+        var user = new User { Email = "user@example.com" };
+        user.PasswordHash = hasher.HashPassword(user, "Password123!");
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(hasher), TestHelpers.RefreshTokens(db));
+
+        var login = (OkObjectResult)await controller.Login(new UserLoginRequestDto { Email = "user@example.com", Password = "Password123!" });
+        var first = login.Value.Should().BeOfType<AuthTokensResponseDto>().Subject;
+        first.RefreshToken.Should().NotBeNullOrWhiteSpace();
+
+        var refreshed = await controller.Refresh(new RefreshTokenRequestDto { RefreshToken = first.RefreshToken });
+        var second = refreshed.Should().BeOfType<OkObjectResult>().Subject.Value.Should().BeOfType<AuthTokensResponseDto>().Subject;
+        second.Token.Should().Be("test-token");
+        second.RefreshToken.Should().NotBe(first.RefreshToken);
+
+        // Старий refresh-токен уже використано
+        (await controller.Refresh(new RefreshTokenRequestDto { RefreshToken = first.RefreshToken }))
+            .Should().BeOfType<UnauthorizedObjectResult>();
+    }
+
+    [Fact]
+    public async Task Logout_ShouldRevokeRefreshToken()
+    {
+        await using var db = CreateDbContext();
+        var user = new User { Email = "user@example.com", PasswordHash = "hash" };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        var refreshTokens = TestHelpers.RefreshTokens(db);
+        var raw = await refreshTokens.IssueAsync(user);
+        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(new PasswordHasher<User>()), refreshTokens);
+
+        (await controller.Logout(new RefreshTokenRequestDto { RefreshToken = raw })).Should().BeOfType<NoContentResult>();
+
+        (await controller.Refresh(new RefreshTokenRequestDto { RefreshToken = raw }))
+            .Should().BeOfType<UnauthorizedObjectResult>();
+    }
+
+    [Fact]
+    public async Task Refresh_ShouldReturnUnauthorized_ForUnknownToken()
+    {
+        await using var db = CreateDbContext();
+        var controller = new AuthController(db, new FakeTokenService(), new PasswordService(new PasswordHasher<User>()), TestHelpers.RefreshTokens(db));
+
+        (await controller.Refresh(new RefreshTokenRequestDto { RefreshToken = "garbage" }))
+            .Should().BeOfType<UnauthorizedObjectResult>();
+    }
+
     private static ApplicationDbContext CreateDbContext()
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
@@ -176,7 +228,7 @@ public sealed class AuthControllerTests
     }
 
     private static string? ExtractToken(object? payload)
-        => payload?.GetType().GetProperty("token")?.GetValue(payload)?.ToString();
+        => (payload as AuthTokensResponseDto)?.Token;
 
     private sealed class FakeTokenService : ITokenService
     {

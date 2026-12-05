@@ -43,6 +43,8 @@ builder.Services.AddScoped<Loca.API.Interfaces.ITrackDtoMapper, TrackDtoMapper>(
 builder.Services.AddScoped<Microsoft.AspNetCore.Identity.IPasswordHasher<Loca.API.Models.User>,
     Microsoft.AspNetCore.Identity.PasswordHasher<Loca.API.Models.User>>();
 builder.Services.AddScoped<Loca.API.Interfaces.IPasswordService, PasswordService>();
+builder.Services.AddScoped<Loca.API.Interfaces.IRefreshTokenService, RefreshTokenService>();
+builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddHttpClient<Loca.API.Interfaces.IGeocodingService, Loca.API.Services.NominatimGeocodingService>(client =>
 {

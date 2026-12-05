@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace Loca.API.Tests;
 
@@ -37,4 +38,17 @@ internal static class TestHelpers
             },
         };
     }
+
+    public static RefreshTokenService RefreshTokens(ApplicationDbContext db, TimeProvider? time = null) =>
+        new(db, new ConfigurationBuilder().Build(), time ?? TimeProvider.System, NullLogger<RefreshTokenService>.Instance);
+}
+
+/// <summary>Годинник, який тест переводить вручну.</summary>
+internal sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
+{
+    private DateTimeOffset _now = start;
+
+    public override DateTimeOffset GetUtcNow() => _now;
+
+    public void Advance(TimeSpan by) => _now = _now.Add(by);
 }

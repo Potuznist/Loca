@@ -2,8 +2,10 @@ import { ArrowLeft, Lock, Eye, EyeOff, Save, Loader2, CheckCircle2 } from 'lucid
 import { Link } from 'react-router';
 import { useState, type FormEvent } from 'react';
 import { changePassword } from '@/services/users';
+import { useAuth } from '@/context/AuthContext';
 
 export default function ChangePassword() {
+  const { signIn } = useAuth();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -39,7 +41,9 @@ export default function ChangePassword() {
 
     setIsSaving(true);
     try {
-      await changePassword({ currentPassword, newPassword });
+      // Сервер завершив інші сесії і видав цій нову пару токенів
+      const tokens = await changePassword({ currentPassword, newPassword });
+      signIn(tokens.token, tokens.refreshToken);
       setSuccess(true);
       setCurrentPassword('');
       setNewPassword('');

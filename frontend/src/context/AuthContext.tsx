@@ -1,7 +1,20 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AUTH_EXPIRED_EVENT, clearAuthToken, getAuthToken, setAuthToken } from '@/services/api';
+import {
+  AUTH_EXPIRED_EVENT,
+  AUTH_REFRESHED_EVENT,
+  clearAuthToken,
+  expireSession,
+  getAuthToken,
+  getRefreshToken,
+  refreshSession,
+  revokeSession,
+  setAuthToken,
+  setSession,
+} from '@/services/api';
 
 const AUDIO_STATE_KEY = 'loca.audioState.v1';
+/** Оновлюємо access-токен заздалегідь, коли до кінця його дії лишилось менше за цей час */
+const REFRESH_AHEAD_MS = 2 * 60_000;
 
 type JwtPayload = {
   userId?: string;
@@ -24,7 +37,7 @@ type AuthState = {
 };
 
 type AuthContextValue = AuthState & {
-  signIn: (token: string) => void;
+  signIn: (token: string, refreshToken?: string) => void;
   logout: () => void;
   refreshAuth: () => void;
 };
@@ -57,10 +70,11 @@ function isTokenExpired(payload: JwtPayload | null) {
   return payload.exp * 1000 <= Date.now();
 }
 
-function buildUser(token: string): AuthUser | null {
+/** allowExpired — для простроченого access-токена, коли є refresh-токен: сесію ще можна оновити. */
+function buildUser(token: string, allowExpired = false): AuthUser | null {
   const payload = decodeJwtPayload(token);
 
-  if (!payload || isTokenExpired(payload)) {
+  if (!payload || (!allowExpired && isTokenExpired(payload))) {
     return null;
   }
 
@@ -78,6 +92,19 @@ function buildUser(token: string): AuthUser | null {
   };
 }
 
+/** Якщо access-токен прострочений або скоро прострочиться — оновлюємо сесію refresh-токеном. */
+async function refreshIfExpiring() {
+  const token = getAuthToken();
+  if (!token || !getRefreshToken()) return;
+
+  const exp = decodeJwtPayload(token)?.exp;
+  if (!exp || exp * 1000 - Date.now() > REFRESH_AHEAD_MS) return;
+
+  if ((await refreshSession()) === 'rejected') {
+    expireSession();
+  }
+}
+
 function readAuthState(): AuthState {
   const token = getAuthToken();
 
@@ -89,7 +116,7 @@ function readAuthState(): AuthState {
     };
   }
 
-  const user = buildUser(token);
+  const user = buildUser(token, getRefreshToken() !== null);
 
   if (!user) {
     clearAuthToken();
@@ -115,7 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthState(readAuthState());
   };
 
-  const signIn = (token: string) => {
+  const signIn = (token: string, refreshToken?: string) => {
     const user = buildUser(token);
 
     // Не вважаємо користувача автентифікованим, якщо токен недійсний або прострочений
@@ -125,7 +152,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error('Отримано недійсний токен авторизації.');
     }
 
-    setAuthToken(token);
+    if (refreshToken) {
+      setSession({ token, refreshToken });
+    } else {
+      setAuthToken(token);
+    }
     setAuthState({
       token,
       user,
@@ -134,6 +165,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = () => {
+    // Відкликаємо refresh-токен на сервері, щоб ним більше не можна було скористатися
+    const refreshToken = getRefreshToken();
+    if (refreshToken) revokeSession(refreshToken);
     clearAuthToken();
     // Черга відтворення не повинна переходити до наступного користувача
     localStorage.removeItem(AUDIO_STATE_KEY);
@@ -158,20 +192,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAuthState({ token: null, user: null, isAuthenticated: false });
     };
 
-    // Перевіряємо термін дії токена періодично, а не лише при завантаженні
+    // Сесію оновлено (у цій вкладці) — підхоплюємо новий токен
+    const handleRefreshed = () => refreshAuth();
+
+    // Оновлюємо access-токен до того, як він протермінується, — і одразу, якщо вже протермінований
+    void refreshIfExpiring();
     const interval = window.setInterval(() => {
+      void refreshIfExpiring();
       const current = getAuthToken();
-      if (current && !buildUser(current)) {
+      if (current && !buildUser(current, getRefreshToken() !== null)) {
         refreshAuth();
       }
     }, 60_000);
 
     window.addEventListener('storage', handleStorage);
     window.addEventListener(AUTH_EXPIRED_EVENT, handleExpired);
+    window.addEventListener(AUTH_REFRESHED_EVENT, handleRefreshed);
 
     return () => {
       window.removeEventListener('storage', handleStorage);
       window.removeEventListener(AUTH_EXPIRED_EVENT, handleExpired);
+      window.removeEventListener(AUTH_REFRESHED_EVENT, handleRefreshed);
       window.clearInterval(interval);
     };
   }, []);

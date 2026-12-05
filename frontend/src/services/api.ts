@@ -1,9 +1,18 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 
 const AUTH_TOKEN_KEY = 'loca.authToken';
+const REFRESH_TOKEN_KEY = 'loca.refreshToken';
 
-/** Подія, яку слухає AuthContext: токен недійсний або прострочений (сервер повернув 401). */
+/** Подія, яку слухає AuthContext: сесія закінчилась (сервер відхилив і access-, і refresh-токен). */
 export const AUTH_EXPIRED_EVENT = 'loca:auth-expired';
+/** Подія, яку слухає AuthContext: сесію оновлено новою парою токенів. */
+export const AUTH_REFRESHED_EVENT = 'loca:auth-refreshed';
+
+/** Пара токенів сесії з /api/auth/login, /register, /refresh. */
+export type AuthTokens = {
+  token: string;
+  refreshToken: string;
+};
 
 export type ApiValidationErrors = Record<string, string[]>;
 
@@ -32,8 +41,78 @@ export function setAuthToken(token: string) {
   localStorage.setItem(AUTH_TOKEN_KEY, token);
 }
 
+export function getRefreshToken() {
+  return localStorage.getItem(REFRESH_TOKEN_KEY);
+}
+
+export function setSession({ token, refreshToken }: AuthTokens) {
+  localStorage.setItem(AUTH_TOKEN_KEY, token);
+  localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+}
+
+/** Прибирає обидва токени сесії. */
 export function clearAuthToken() {
   localStorage.removeItem(AUTH_TOKEN_KEY);
+  localStorage.removeItem(REFRESH_TOKEN_KEY);
+}
+
+/** Сесію не відновити — виходимо з акаунта в усіх місцях застосунку. */
+export function expireSession() {
+  clearAuthToken();
+  window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+}
+
+/**
+ * Результат оновлення сесії:
+ * refreshed — є нова пара токенів; rejected — сервер відхилив refresh-токен (або його немає);
+ * unavailable — сервер недоступний, вихід через збій мережі був би помилкою.
+ */
+export type RefreshOutcome = 'refreshed' | 'rejected' | 'unavailable';
+
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
+
+/** Оновлює сесію refresh-токеном. Паралельні виклики (кілька 401 одночасно) чекають на один запит. */
+export function refreshSession(): Promise<RefreshOutcome> {
+  refreshInFlight ??= requestNewTokens().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
+async function requestNewTokens(): Promise<RefreshOutcome> {
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) return 'rejected';
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
+  } catch {
+    return 'unavailable';
+  }
+
+  if (response.ok) {
+    setSession((await response.json()) as AuthTokens);
+    window.dispatchEvent(new Event(AUTH_REFRESHED_EVENT));
+    return 'refreshed';
+  }
+
+  // Інша вкладка встигла оновити сесію цим самим токеном — користуємось її результатом
+  if (getRefreshToken() !== refreshToken) return 'refreshed';
+
+  return response.status === 401 || response.status === 400 ? 'rejected' : 'unavailable';
+}
+
+/** Відкликає refresh-токен на сервері під час виходу. Помилки ігноруємо — локально сесію вже прибрано. */
+export function revokeSession(refreshToken: string) {
+  void fetch(`${API_BASE_URL}/api/auth/logout`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refreshToken }),
+  }).catch(() => undefined);
 }
 
 async function readResponseBody(response: Response): Promise<unknown> {
@@ -96,7 +175,7 @@ function extractValidationErrors(body: unknown): ApiValidationErrors | undefined
   return Object.keys(validationErrors).length > 0 ? validationErrors : undefined;
 }
 
-export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiRequest<T>(path: string, init: RequestInit = {}, isRetry = false): Promise<T> {
   const token = getAuthToken();
 
   let response: Response;
@@ -117,10 +196,21 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   const body = await readResponseBody(response);
 
   if (!response.ok) {
-    // Токен відхилено сервером (прострочений або БД скинуто) — виходимо з акаунта
-    if (response.status === 401 && token) {
-      clearAuthToken();
-      window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+    // Access-токен відхилено (прострочений) — один раз оновлюємо сесію і повторюємо запит.
+    // Ендпоінти /api/auth самі видають токени, їх не повторюємо.
+    if (response.status === 401 && token && !path.toLowerCase().startsWith('/api/auth/')) {
+      // Поки запит летів, сесію вже оновив інший запит — досить повторити з новим токеном
+      const alreadyRefreshed = getAuthToken() !== token && getAuthToken() !== null;
+      let outcome: RefreshOutcome = 'rejected';
+      if (!isRetry) {
+        outcome = alreadyRefreshed ? 'refreshed' : await refreshSession();
+      }
+      if (outcome === 'refreshed') {
+        return apiRequest<T>(path, init, true);
+      }
+      if (outcome === 'rejected') {
+        expireSession();
+      }
     }
 
     throw new ApiError(response.status, {
