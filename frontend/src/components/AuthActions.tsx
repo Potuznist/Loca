@@ -16,8 +16,8 @@ export default function AuthActions({ compact = false }: AuthActionsProps) {
           type="button"
           onClick={logout}
           className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors"
-          title="Logout"
-          aria-label="Logout"
+          title="Вийти"
+          aria-label="Вийти"
         >
           <LogOut className="w-5 h-5 text-red-400" />
         </button>

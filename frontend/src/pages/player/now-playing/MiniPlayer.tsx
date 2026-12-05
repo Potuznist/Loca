@@ -44,21 +44,21 @@ export default function MiniPlayer({ track, title, artist, like, memories: memor
 
           <div className="flex items-center gap-1.5">
             {like.isAuthenticated ? (
-              <button onClick={like.toggleLike} disabled={like.likeBusy} className={`h-9 w-9 rounded-full flex items-center justify-center ${like.isLiked ? 'text-purple-400' : 'text-gray-400 hover:text-white'}`}><Heart className="h-5 w-5" /></button>
+              <button onClick={like.toggleLike} disabled={like.likeBusy} aria-label={like.isLiked ? 'Видалити з улюблених' : 'Додати до улюблених'} aria-pressed={like.isLiked} className={`h-9 w-9 rounded-full flex items-center justify-center ${like.isLiked ? 'text-purple-400' : 'text-gray-400 hover:text-white'}`}><Heart className="h-5 w-5" /></button>
             ) : (
               <span className="h-9 w-9" />
             )}
 
-            <button onClick={() => setShowMemoryInput((s) => !s)} className="h-9 w-9 rounded-full flex items-center justify-center text-gray-400 hover:text-white" title="Add a memory"><Cloud className="h-5 w-5" /></button>
+            <button onClick={() => setShowMemoryInput((s) => !s)} className="h-9 w-9 rounded-full flex items-center justify-center text-gray-400 hover:text-white" aria-label="Додати спогад" aria-pressed={showMemoryInput} title="Додати спогад"><Cloud className="h-5 w-5" /></button>
             <div className="relative">
-              <button onClick={toggleSavePopover} className="h-9 w-9 rounded-full flex items-center justify-center text-gray-400 hover:text-white" title="Додати до плейлиста">
+              <button onClick={toggleSavePopover} className="h-9 w-9 rounded-full flex items-center justify-center text-gray-400 hover:text-white" aria-label="Додати до плейлиста" title="Додати до плейлиста">
                 <ListMusic className="h-5 w-5" />
               </button>
               <SaveToPlaylistPopover open={showSavePopover} playlists={playlists} />
             </div>
           </div>
 
-          <button onClick={togglePlay} className="h-10 w-10 rounded-full bg-purple-600 hover:bg-purple-500 flex items-center justify-center">
+          <button onClick={togglePlay} aria-label={isPlaying ? 'Пауза' : 'Відтворити'} className="h-10 w-10 rounded-full bg-purple-600 hover:bg-purple-500 flex items-center justify-center">
             {isPlaying ? <Pause className="h-5 w-5 text-white" /> : <Play className="h-5 w-5 text-white" />}
           </button>
         </div>
@@ -71,6 +71,7 @@ export default function MiniPlayer({ track, title, artist, like, memories: memor
             step={0.1}
             value={duration > 0 ? currentTime : 0}
             onChange={(e) => seek(Number(e.target.value))}
+            aria-label="Позиція треку"
             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
           />
           <span className="block h-full bg-gradient-to-r from-purple-500 to-purple-400 pointer-events-none" style={{ width: `${progressPercent}%` }} />

@@ -1,4 +1,4 @@
-import { ChevronLeft, Play, MoreHorizontal, Disc3 } from 'lucide-react';
+import { ChevronLeft, Play, Disc3 } from 'lucide-react';
 import { Link } from 'react-router';
 import { useEffect, useState } from 'react';
 import { ImageWithFallback } from '@/components/ImageWithFallback';
@@ -54,7 +54,7 @@ export default function LibraryAlbums() {
     <div className="min-h-screen bg-gradient-to-b from-[#0a0a0a] via-[#0f0f0f] to-[#0a0a0a] pb-12">
       <div className="sticky top-0 z-20 bg-gradient-to-b from-[#0a0a0a]/95 to-transparent backdrop-blur-md px-4 pt-6 pb-4">
         <div className="flex items-center justify-between">
-          <Link to="/library" className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors">
+          <Link aria-label="Назад" to="/library" className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors">
             <ChevronLeft className="w-5 h-5 text-white" />
           </Link>
           <h1 className="text-[16px] font-medium text-white">Альбоми</h1>
@@ -125,12 +125,6 @@ export default function LibraryAlbums() {
                       {new Date(album.createdAt ?? Date.now()).getFullYear()} • {album.trackCount ?? 0} треків
                     </p>
                   </div>
-                  <button
-                    onClick={(e) => e.stopPropagation()}
-                    className="opacity-0 group-hover:opacity-100 transition-opacity mt-0.5 flex-shrink-0"
-                  >
-                    <MoreHorizontal className="w-4 h-4 text-gray-400" />
-                  </button>
                 </div>
               </div>
             </Link>

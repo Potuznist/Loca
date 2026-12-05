@@ -1,4 +1,4 @@
-import { ChevronLeft, MoreVertical, Play, Shuffle, Clock, Music } from 'lucide-react';
+import { ChevronLeft, Play, Shuffle, Clock, Music } from 'lucide-react';
 import { useParams, useNavigate } from 'react-router';
 import { useEffect, useMemo, useState } from 'react';
 import { getPlaylistById } from '@/services/playlists';
@@ -94,12 +94,10 @@ export default function PlaylistDetail() {
     <div className="min-h-screen bg-gradient-to-b from-[#0a0a0a] via-[#0f0f0f] to-[#0a0a0a] pb-24">
       <div className="sticky top-0 z-20 bg-gradient-to-b from-[#0a0a0a]/95 to-transparent backdrop-blur-md px-4 pt-6 pb-4">
         <div className="flex items-center justify-between">
-          <button onClick={() => navigate(-1)} className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors">
+          <button aria-label="Назад" onClick={() => navigate(-1)} className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors">
             <ChevronLeft className="w-5 h-5 text-white" />
           </button>
-          <button className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors">
-            <MoreVertical className="w-5 h-5 text-gray-400" />
-          </button>
+          <div className="w-10 h-10" />
         </div>
       </div>
 
@@ -146,7 +144,7 @@ export default function PlaylistDetail() {
                 <Play className="w-5 h-5 text-white fill-white" />
                 <span className="text-[15px] font-medium text-white">Відтворити</span>
               </button>
-              <button className="h-14 px-5 rounded-full bg-white/5 border border-white/10 hover:bg-white/10 flex items-center justify-center gap-2 transition-all duration-200" onClick={() => void handleShufflePlay()}>
+              <button aria-label="Перемішати й відтворити" className="h-14 px-5 rounded-full bg-white/5 border border-white/10 hover:bg-white/10 flex items-center justify-center gap-2 transition-all duration-200" onClick={() => void handleShufflePlay()}>
                 <Shuffle className="w-5 h-5 text-white" />
               </button>
             </div>
@@ -183,14 +181,6 @@ export default function PlaylistDetail() {
 
                     <span className="text-[13px] text-gray-400 flex-shrink-0">{formatDuration(track.duration)}</span>
 
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                      }}
-                      className="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center transition-colors opacity-0 group-hover:opacity-100 flex-shrink-0"
-                    >
-                      <MoreVertical className="w-4 h-4 text-gray-400" />
-                    </button>
                   </div>
                 ))
               )}

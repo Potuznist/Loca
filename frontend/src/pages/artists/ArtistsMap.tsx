@@ -128,6 +128,7 @@ function ArtistPanel({ artist, onClose }: ArtistPanelProps) {
         </div>
         <button
           onClick={onClose}
+          aria-label="Закрити"
           className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center flex-shrink-0 transition-colors"
         >
           <X className="w-5 h-5 text-gray-400" />
@@ -227,7 +228,7 @@ export default function ArtistsMap() {
       {/* Шапка */}
       <div className="flex-shrink-0 z-[1000] bg-[#0a0a0a]/95 backdrop-blur-md px-4 pt-6 pb-4">
         <div className="flex items-center gap-4">
-          <button
+          <button aria-label="Назад"
             onClick={() => navigate(-1)}
             className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors"
           >

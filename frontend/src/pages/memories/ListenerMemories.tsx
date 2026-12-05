@@ -26,7 +26,7 @@ export default function ListenerMemories() {
       {/* Top Bar */}
       <div className="sticky top-0 z-10 bg-gradient-to-b from-[#0a0a0a]/95 to-transparent backdrop-blur-md px-4 pt-6 pb-4">
         <div className="flex items-center gap-4">
-          <Link to="/home" className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors">
+          <Link aria-label="Назад" to="/home" className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors">
             <ArrowLeft className="w-5 h-5 text-white" />
           </Link>
           <h1 className="text-[24px] font-semibold text-white">Спогади слухачів</h1>

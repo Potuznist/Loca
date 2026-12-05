@@ -21,7 +21,13 @@ export default function PlaylistToggleButton({
   keySuffix = '',
 }: Readonly<PlaylistToggleButtonProps>) {
   return (
-    <button disabled={busy} onClick={onClick} className={className}>
+    <button
+      disabled={busy}
+      onClick={onClick}
+      aria-label={contains ? 'Прибрати з плейлиста' : 'Додати до плейлиста'}
+      aria-pressed={Boolean(contains)}
+      className={className}
+    >
       <AnimatePresence mode="wait">
         {contains ? (
           <motion.span key={`check${keySuffix}`} initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0 }}><Check className={`${iconClassName} text-green-400`} /></motion.span>

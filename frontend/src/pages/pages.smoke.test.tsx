@@ -119,6 +119,13 @@ afterEach(() => {
   container.remove();
 });
 
+/** Кнопки й посилання без тексту мають мати підпис для скрінрідерів. */
+function unlabeledControls(): string[] {
+  return [...document.body.querySelectorAll('button, a')]
+    .filter((el) => !el.getAttribute('aria-label') && !el.textContent?.trim())
+    .map((el) => el.outerHTML.slice(0, 80));
+}
+
 describe('page smoke tests', () => {
   it('Home renders all sections', async () => {
     await render(<Home />, '/home');
@@ -147,6 +154,9 @@ describe('page smoke tests', () => {
     // Без обкладинки — заглушка, а не бите зображення
     expect(container.querySelector('[role="img"][aria-label="Нічний Київ cover"]')).not.toBeNull();
     expect(container.querySelector('img[alt="Нічний Київ cover"]')).toBeNull();
+    expect(unlabeledControls()).toEqual([]);
+    expect(container.querySelector('button[aria-label="Відтворити"]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="Перемішати"]')?.getAttribute('aria-pressed')).toBe('false');
     await waitForText('Спогад слухача');
 
     const legendButton = [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Легенда');
@@ -161,6 +171,8 @@ describe('page smoke tests', () => {
 
     expect(container.querySelector('a[href="/now-playing"]')?.textContent).toContain('Нічний Київ');
     expect(container.querySelector('button[title="Додати до плейлиста"]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="Додати спогад"]')).not.toBeNull();
+    expect(unlabeledControls()).toEqual([]);
   });
 
   it('LocalArtistsFeed renders a slide for the city', async () => {
