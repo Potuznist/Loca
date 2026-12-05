@@ -11,20 +11,23 @@ namespace Loca.API.Controllers;
 
 [ApiController]
 [Route("api")]
-public class MemoriesController : ControllerBase
+public sealed class MemoriesController : ControllerBase
 {
     private readonly ApplicationDbContext _db;
-    private readonly IStorageService _storageService;
+    private readonly ITrackDtoMapper _mapper;
 
-    public MemoriesController(ApplicationDbContext db, IStorageService storageService)
+    public MemoriesController(ApplicationDbContext db, ITrackDtoMapper mapper)
     {
         _db = db;
-        _storageService = storageService;
+        _mapper = mapper;
     }
 
     [HttpPost("tracks/{trackId:guid}/memories")]
     [Authorize]
-    public async Task<IActionResult> CreateMemory([FromRoute] Guid trackId, [FromBody] CreateMemoryRequestDto req)
+    public async Task<IActionResult> CreateMemory(
+        [FromRoute] Guid trackId,
+        [FromBody] CreateMemoryRequestDto req,
+        CancellationToken ct = default)
     {
         if (User.GetUserId() is not { } userId)
         {
@@ -41,7 +44,7 @@ public class MemoriesController : ControllerBase
             return BadRequest(new { message = "Content must be at most 2000 characters." });
         }
 
-        var trackExists = await _db.Tracks.AnyAsync(t => t.Id == trackId);
+        var trackExists = await _db.Tracks.AnyAsync(t => t.Id == trackId, ct);
         if (!trackExists)
         {
             return NotFound();
@@ -57,59 +60,32 @@ public class MemoriesController : ControllerBase
         };
 
         _db.Memories.Add(memory);
-        await _db.SaveChangesAsync();
+        await _db.SaveChangesAsync(ct);
 
-        var username = await _db.Users.Where(u => u.Id == userId).Select(u => u.Username).FirstOrDefaultAsync() ?? string.Empty;
-
-        var dto = new MemoryResponseDto
-        {
-            Id = memory.Id,
-            TrackId = memory.TrackId,
-            UserId = memory.UserId,
-            Username = username,
-            Content = memory.Content,
-            CreatedAt = memory.CreatedAt,
-        };
-
-        return CreatedAtAction(nameof(GetRandomMemoryForTrack), new { trackId = trackId }, dto);
+        var dto = await ToResponseDtoAsync(memory, ct);
+        return CreatedAtAction(nameof(GetRandomMemoryForTrack), new { trackId }, dto);
     }
 
     [HttpGet("tracks/{trackId:guid}/memories/random")]
-    public async Task<IActionResult> GetRandomMemoryForTrack([FromRoute] Guid trackId)
+    public async Task<IActionResult> GetRandomMemoryForTrack([FromRoute] Guid trackId, CancellationToken ct = default)
     {
-        var query = _db.Memories.Where(m => m.TrackId == trackId);
-        var count = await query.CountAsync();
-        if (count == 0)
-        {
-            return NoContent();
-        }
-
-        var idx = new Random().Next(count);
-        var memory = await query.Skip(idx).FirstOrDefaultAsync();
+        var memory = await _db.Memories
+            .AsNoTracking()
+            .Where(m => m.TrackId == trackId)
+            .OrderBy(_ => EF.Functions.Random())
+            .FirstOrDefaultAsync(ct);
 
         if (memory == null)
         {
             return NoContent();
         }
 
-        var username = await _db.Users.Where(u => u.Id == memory.UserId).Select(u => u.Username).FirstOrDefaultAsync() ?? string.Empty;
-
-        var dto = new MemoryResponseDto
-        {
-            Id = memory.Id,
-            TrackId = memory.TrackId,
-            UserId = memory.UserId,
-            Username = username,
-            Content = memory.Content,
-            CreatedAt = memory.CreatedAt,
-        };
-
-        return Ok(dto);
+        return Ok(await ToResponseDtoAsync(memory, ct));
     }
 
     [HttpGet("tracks/{trackId:guid}/memories/mine")]
     [Authorize]
-    public async Task<IActionResult> GetMyMemoryForTrack([FromRoute] Guid trackId)
+    public async Task<IActionResult> GetMyMemoryForTrack([FromRoute] Guid trackId, CancellationToken ct = default)
     {
         if (User.GetUserId() is not { } userId)
         {
@@ -117,24 +93,13 @@ public class MemoriesController : ControllerBase
         }
 
         var memory = await _db.Memories
+            .AsNoTracking()
             .Where(m => m.TrackId == trackId && m.UserId == userId)
             .OrderByDescending(m => m.CreatedAt)
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(ct);
         if (memory == null) return NoContent();
 
-        var username = await _db.Users.Where(u => u.Id == memory.UserId).Select(u => u.Username).FirstOrDefaultAsync() ?? string.Empty;
-
-        var dto = new MemoryResponseDto
-        {
-            Id = memory.Id,
-            TrackId = memory.TrackId,
-            UserId = memory.UserId,
-            Username = username,
-            Content = memory.Content,
-            CreatedAt = memory.CreatedAt,
-        };
-
-        return Ok(dto);
+        return Ok(await ToResponseDtoAsync(memory, ct));
     }
 
     [HttpGet("memories/carousel")]
@@ -156,31 +121,14 @@ public class MemoriesController : ControllerBase
             return Ok(new List<MemoryCarouselItemDto>());
         }
 
-        var rng = new Random();
         var picked = memories
             .GroupBy(m => m.TrackId)
-            .OrderBy(_ => rng.Next())
+            .OrderBy(_ => Random.Shared.Next())
             .Take(limit)
-            .Select(g => g.ElementAt(rng.Next(g.Count())))
+            .Select(g => g.ElementAt(Random.Shared.Next(g.Count())))
             .ToList();
 
-        var result = new List<MemoryCarouselItemDto>(picked.Count);
-        foreach (var memory in picked)
-        {
-            result.Add(new MemoryCarouselItemDto
-            {
-                TrackId = memory.TrackId,
-                Title = memory.Track!.Title,
-                ArtistName = memory.Track.ArtistName,
-                CoverImageUrl = await ResolveCoverImageUrlAsync(memory.Track.CoverImageUrl, ct),
-                Username = memory.User?.Username ?? string.Empty,
-                MemoryId = memory.Id,
-                MemoryContent = memory.Content,
-                CreatedAt = memory.CreatedAt,
-            });
-        }
-
-        return Ok(result);
+        return Ok(await ToCarouselItemsAsync(picked, ct));
     }
 
     [HttpGet("memories/mine")]
@@ -200,48 +148,15 @@ public class MemoriesController : ControllerBase
             .OrderByDescending(m => m.CreatedAt)
             .ToListAsync(ct);
 
-        var result = new List<MemoryCarouselItemDto>(memories.Count);
-        foreach (var memory in memories)
-        {
-            result.Add(new MemoryCarouselItemDto
-            {
-                TrackId = memory.TrackId,
-                Title = memory.Track!.Title,
-                ArtistName = memory.Track.ArtistName,
-                CoverImageUrl = await ResolveCoverImageUrlAsync(memory.Track.CoverImageUrl, ct),
-                Username = memory.User?.Username ?? string.Empty,
-                MemoryId = memory.Id,
-                MemoryContent = memory.Content,
-                CreatedAt = memory.CreatedAt,
-            });
-        }
-
-        return Ok(result);
-    }
-
-    private async Task<string?> ResolveCoverImageUrlAsync(string? coverImageUrl, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(coverImageUrl))
-        {
-            return null;
-        }
-
-        try
-        {
-            return await _storageService.GenerateDownloadUrlAsync(coverImageUrl, ct);
-        }
-        catch
-        {
-            return null;
-        }
+        return Ok(await ToCarouselItemsAsync(memories, ct));
     }
 
     [HttpGet("tracks/{trackId:guid}/memories")]
-    public async Task<IActionResult> GetAllMemoriesForTrack([FromRoute] Guid trackId)
+    public async Task<IActionResult> GetAllMemoriesForTrack([FromRoute] Guid trackId, CancellationToken ct = default)
     {
         var memories = await _db.Memories
+            .AsNoTracking()
             .Where(m => m.TrackId == trackId)
-            .Include(m => m.User)
             .OrderByDescending(m => m.CreatedAt)
             .Select(m => new MemoryResponseDto
             {
@@ -252,13 +167,48 @@ public class MemoriesController : ControllerBase
                 Content = m.Content,
                 CreatedAt = m.CreatedAt,
             })
-            .ToListAsync();
+            .ToListAsync(ct);
 
         return Ok(memories);
     }
-}
 
-public class CreateMemoryRequestDto
-{
-    public string? Content { get; set; }
+    private async Task<MemoryResponseDto> ToResponseDtoAsync(Memory memory, CancellationToken ct)
+    {
+        var username = await _db.Users
+            .Where(u => u.Id == memory.UserId)
+            .Select(u => u.Username)
+            .FirstOrDefaultAsync(ct) ?? string.Empty;
+
+        return new MemoryResponseDto
+        {
+            Id = memory.Id,
+            TrackId = memory.TrackId,
+            UserId = memory.UserId,
+            Username = username,
+            Content = memory.Content,
+            CreatedAt = memory.CreatedAt,
+        };
+    }
+
+    // Очікує спогади із завантаженими Track та User
+    private async Task<List<MemoryCarouselItemDto>> ToCarouselItemsAsync(IReadOnlyCollection<Memory> memories, CancellationToken ct)
+    {
+        var result = new List<MemoryCarouselItemDto>(memories.Count);
+        foreach (var memory in memories)
+        {
+            result.Add(new MemoryCarouselItemDto
+            {
+                TrackId = memory.TrackId,
+                Title = memory.Track!.Title,
+                ArtistName = memory.Track.ArtistName,
+                CoverImageUrl = await _mapper.TryPresignAsync(memory.Track.CoverImageUrl, ct),
+                Username = memory.User?.Username ?? string.Empty,
+                MemoryId = memory.Id,
+                MemoryContent = memory.Content,
+                CreatedAt = memory.CreatedAt,
+            });
+        }
+
+        return result;
+    }
 }

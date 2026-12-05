@@ -141,7 +141,7 @@ public sealed class AlbumsControllerTests
         (await db.Albums.SingleAsync()).CoverImageUrl.Should().Be("tracks/abc_cover.jpg");
     }
 
-    private AlbumsController CreateController(ApplicationDbContext db) => new(db, _mockStorage.Object);
+    private AlbumsController CreateController(ApplicationDbContext db) => new(db, _mockStorage.Object, TestHelpers.CreateMapper(_mockStorage.Object));
 
     private static ApplicationDbContext CreateDbContext()
     {

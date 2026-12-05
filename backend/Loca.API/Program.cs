@@ -42,6 +42,7 @@ builder.Services.AddScoped<Loca.API.Interfaces.IStorageService, MinioStorageServ
 builder.Services.AddScoped<Loca.API.Interfaces.ITokenService, TokenService>();
 builder.Services.AddScoped<Loca.API.Interfaces.IAudioMetadataReader, AudioMetadataReader>();
 builder.Services.AddScoped<Loca.API.Interfaces.ITrackSyncService, TrackSyncService>();
+builder.Services.AddScoped<Loca.API.Interfaces.ITrackDtoMapper, TrackDtoMapper>();
 builder.Services.AddScoped<Microsoft.AspNetCore.Identity.IPasswordHasher<Loca.API.Models.User>,
     Microsoft.AspNetCore.Identity.PasswordHasher<Loca.API.Models.User>>();
 

@@ -14,12 +14,12 @@ namespace Loca.API.Controllers
     public sealed class PlaylistsController : ControllerBase
     {
         private readonly ApplicationDbContext _db;
-        private readonly IStorageService _storageService;
+        private readonly ITrackDtoMapper _mapper;
 
-        public PlaylistsController(ApplicationDbContext db, IStorageService storageService)
+        public PlaylistsController(ApplicationDbContext db, ITrackDtoMapper mapper)
         {
             _db = db;
-            _storageService = storageService;
+            _mapper = mapper;
         }
 
         [Authorize]
@@ -81,11 +81,10 @@ namespace Loca.API.Controllers
                 var coverKeys = playlistLinks
                     .Select(l => l.CoverKey)
                     .Where(key => !string.IsNullOrWhiteSpace(key))
-                    .Take(4)
-                    .Cast<string>();
+                    .Take(4);
 
                 var dto = MapToDto(p);
-                dto.CoverImageUrls = await PresignAllAsync(coverKeys, ct);
+                dto.CoverImageUrls = await _mapper.PresignAllAsync(coverKeys, ct);
                 dto.TrackCount = playlistLinks.Count;
                 if (trackId.HasValue)
                 {
@@ -126,37 +125,21 @@ namespace Loca.API.Controllers
                 .Select(x => x.TrackId)
                 .ToHashSetAsync(ct);
 
-            var trackDtos = new List<TrackDto>(tracks.Count);
+            var trackDtos = new List<TrackResponseDto>(tracks.Count);
             foreach (var track in tracks)
-            {
-                trackDtos.Add(new TrackDto
-                {
-                    Id = track.Id,
-                    Title = track.Title,
-                    ArtistName = track.ArtistName,
-                    Duration = track.Duration,
-                    CoverImageUrl = await TryPresignAsync(track.CoverImageUrl, ct) ?? string.Empty,
-                    // Без StreamUrl програвач відтворював попередній трек
-                    StreamUrl = await TryPresignAsync(track.StorageFileKey, ct),
-                    LocationName = track.LocationName,
-                    AlbumId = track.AlbumId,
-                    IsLiked = likedIds.Contains(track.Id),
-                    Legend = track.Legend,
-                });
-            }
+                trackDtos.Add(await _mapper.MapAsync(track, likedIds.Contains(track.Id), ct));
 
             var coverKeys = tracks
                 .Select(t => t.CoverImageUrl)
                 .Where(key => !string.IsNullOrWhiteSpace(key))
-                .Take(4)
-                .Cast<string>();
+                .Take(4);
 
             var dto = new PlaylistDetailResponseDto
             {
                 Id = playlist.Id,
                 Name = playlist.Name,
                 CreatedAt = playlist.CreatedAt,
-                CoverImageUrls = await PresignAllAsync(coverKeys, ct),
+                CoverImageUrls = await _mapper.PresignAllAsync(coverKeys, ct),
                 TrackCount = trackDtos.Count,
                 Tracks = trackDtos,
             };
@@ -178,33 +161,6 @@ namespace Loca.API.Controllers
             _db.Playlists.Remove(playlist);
             await _db.SaveChangesAsync(ct);
             return NoContent();
-        }
-
-        private async Task<string?> TryPresignAsync(string? key, CancellationToken ct)
-        {
-            if (string.IsNullOrWhiteSpace(key))
-                return null;
-
-            try
-            {
-                return await _storageService.GenerateDownloadUrlAsync(key, ct);
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        private async Task<List<string>> PresignAllAsync(IEnumerable<string> keys, CancellationToken ct)
-        {
-            var urls = new List<string>();
-            foreach (var key in keys)
-            {
-                var url = await TryPresignAsync(key, ct);
-                if (url is not null)
-                    urls.Add(url);
-            }
-            return urls;
         }
 
         [Authorize]

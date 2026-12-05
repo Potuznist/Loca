@@ -434,7 +434,7 @@ public sealed class TracksControllerTests
         var env = new Mock<IWebHostEnvironment>();
         env.SetupGet(e => e.EnvironmentName).Returns(environment);
         var configuration = new ConfigurationBuilder().Build();
-        return new TracksController(db, _mockStorage.Object, env.Object, configuration, _mockSync.Object);
+        return new TracksController(db, _mockStorage.Object, env.Object, configuration, _mockSync.Object, TestHelpers.CreateMapper(_mockStorage.Object));
     }
 
     [Fact]

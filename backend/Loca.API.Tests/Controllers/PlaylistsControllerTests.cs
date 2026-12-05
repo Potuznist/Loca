@@ -81,7 +81,7 @@ public sealed class PlaylistsControllerTests
     }
 
     private PlaylistsController CreateController(Loca.API.Data.ApplicationDbContext db, Guid userId) =>
-        new(db, _mockStorage.Object)
+        new(db, TestHelpers.CreateMapper(_mockStorage.Object))
         {
             ControllerContext = TestHelpers.ContextFor(userId),
         };

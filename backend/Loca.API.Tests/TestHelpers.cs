@@ -1,5 +1,8 @@
 using System.Security.Claims;
 using Loca.API.Data;
+using Loca.API.Interfaces;
+using Loca.API.Services;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +19,9 @@ internal static class TestHelpers
 
         return new ApplicationDbContext(options);
     }
+
+    public static ITrackDtoMapper CreateMapper(IStorageService storage) =>
+        new TrackDtoMapper(storage, NullLogger<TrackDtoMapper>.Instance);
 
     public static ControllerContext ContextFor(Guid? userId)
     {

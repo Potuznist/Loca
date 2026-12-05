@@ -21,6 +21,7 @@ public sealed class TracksController : ControllerBase
 
     private readonly IWebHostEnvironment _env;
     private readonly ITrackSyncService _syncService;
+    private readonly ITrackDtoMapper _mapper;
     private readonly long _maxAudioBytes;
     private readonly long _maxImageBytes;
 
@@ -29,12 +30,14 @@ public sealed class TracksController : ControllerBase
         IStorageService storageService,
         IWebHostEnvironment env,
         IConfiguration configuration,
-        ITrackSyncService syncService)
+        ITrackSyncService syncService,
+        ITrackDtoMapper mapper)
     {
         _db = db;
         _storageService = storageService;
         _env = env;
         _syncService = syncService;
+        _mapper = mapper;
         _maxAudioBytes = ReadLimit(configuration, "MinIO:MaxAudioBytes", DefaultMaxAudioBytes);
         _maxImageBytes = ReadLimit(configuration, "MinIO:MaxImageBytes", DefaultMaxImageBytes);
     }
@@ -78,7 +81,7 @@ public sealed class TracksController : ControllerBase
         var dtos = new List<TrackResponseDto>();
         foreach (var track in tracks)
         {
-            dtos.Add(await MapToDtoAsync(track, ct, likedIds?.Contains(track.Id) ?? false));
+            dtos.Add(await _mapper.MapAsync(track, likedIds?.Contains(track.Id) ?? false, ct));
         }
 
         return Ok(dtos);
@@ -124,7 +127,7 @@ public sealed class TracksController : ControllerBase
 
         var dtos = new List<TrackResponseDto>(page.Count);
         foreach (var track in page)
-            dtos.Add(await MapToDtoAsync(track, ct, likedIds.Contains(track.Id)));
+            dtos.Add(await _mapper.MapAsync(track, likedIds.Contains(track.Id), ct));
 
         return Ok(new TrackFeedResponseDto
         {
@@ -147,7 +150,7 @@ public sealed class TracksController : ControllerBase
         var dtos = new List<TrackResponseDto>();
         foreach (var track in tracks)
         {
-            dtos.Add(await MapToDtoAsync(track, ct, isLiked: false));
+            dtos.Add(await _mapper.MapAsync(track, false, ct));
         }
 
         return Ok(dtos);
@@ -170,7 +173,7 @@ public sealed class TracksController : ControllerBase
         var dtos = new List<TrackResponseDto>();
         foreach (var track in tracks)
         {
-            dtos.Add(await MapToDtoAsync(track, ct, isLiked: true));
+            dtos.Add(await _mapper.MapAsync(track, true, ct));
         }
 
         return Ok(new LikedTracksResponseDto
@@ -198,7 +201,7 @@ public sealed class TracksController : ControllerBase
         var dtos = new List<TrackResponseDto>(tracks.Count);
         foreach (var track in tracks)
         {
-            dtos.Add(await MapToDtoAsync(track, ct, likedIds.Contains(track.Id)));
+            dtos.Add(await _mapper.MapAsync(track, likedIds.Contains(track.Id), ct));
         }
 
         return Ok(dtos);
@@ -214,14 +217,7 @@ public sealed class TracksController : ControllerBase
         if (track is null)
             return NotFound();
 
-        HashSet<Guid>? likedIds = null;
-        var requestingUserId = User.GetUserId();
-        if (requestingUserId.HasValue)
-        {
-            likedIds = await LoadLikedTrackIdsAsync(requestingUserId.Value, ct);
-        }
-
-        return Ok(await MapToDtoAsync(track, ct, likedIds?.Contains(track.Id) ?? false));
+        return Ok(await _mapper.MapAsync(track, await IsLikedByCurrentUserAsync(track.Id, ct), ct));
     }
 
     [HttpGet("random")]
@@ -237,14 +233,7 @@ public sealed class TracksController : ControllerBase
             return NotFound();
         }
 
-        HashSet<Guid>? likedIds = null;
-        var requestingUserId = User.GetUserId();
-        if (requestingUserId.HasValue)
-        {
-            likedIds = await LoadLikedTrackIdsAsync(requestingUserId.Value, ct);
-        }
-
-        return Ok(await MapToDtoAsync(track, ct, likedIds?.Contains(track.Id) ?? false));
+        return Ok(await _mapper.MapAsync(track, await IsLikedByCurrentUserAsync(track.Id, ct), ct));
     }
 
     [Authorize]
@@ -308,7 +297,7 @@ public sealed class TracksController : ControllerBase
         _db.Tracks.Add(track);
         await _db.SaveChangesAsync(ct);
 
-        return CreatedAtAction(nameof(GetById), new { id = track.Id }, await MapToDtoAsync(track, ct, isLiked: false));
+        return CreatedAtAction(nameof(GetById), new { id = track.Id }, await _mapper.MapAsync(track, false, ct));
     }
 
     [Authorize]
@@ -441,49 +430,10 @@ public sealed class TracksController : ControllerBase
         return Ok(new TrackLikeToggleResponseDto { IsLiked = true });
     }
 
-    private async Task<TrackResponseDto> MapToDtoAsync(Track track, CancellationToken ct, bool isLiked = false)
-    {
-        string? streamUrl = null;
-        string? coverImageUrl = null;
-
-        if (!string.IsNullOrWhiteSpace(track.StorageFileKey))
-        {
-            try
-            {
-                streamUrl = await _storageService.GenerateDownloadUrlAsync(track.StorageFileKey, ct);
-            }
-            catch
-            {
-                streamUrl = null;
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(track.CoverImageUrl))
-        {
-            try
-            {
-                coverImageUrl = await _storageService.GenerateDownloadUrlAsync(track.CoverImageUrl, ct);
-            }
-            catch
-            {
-                coverImageUrl = null;
-            }
-        }
-
-        return new TrackResponseDto
-        {
-            Id = track.Id,
-            Title = track.Title,
-            ArtistName = track.ArtistName,
-            CoverImageUrl = coverImageUrl,
-            Duration = track.Duration,
-            LocationName = track.LocationName,
-            AlbumId = track.AlbumId,
-            StreamUrl = streamUrl,
-            IsLiked = isLiked,
-            Legend = track.Legend,
-        };
-    }
+    // Для одного треку не тягнемо всі лайки користувача
+    private async Task<bool> IsLikedByCurrentUserAsync(Guid trackId, CancellationToken ct) =>
+        User.GetUserId() is { } userId &&
+        await _db.UserLikedTracks.AsNoTracking().AnyAsync(x => x.UserId == userId && x.TrackId == trackId, ct);
 
     private async Task<HashSet<Guid>> LoadLikedTrackIdsAsync(Guid userId, CancellationToken ct) =>
         await _db.UserLikedTracks.AsNoTracking()
