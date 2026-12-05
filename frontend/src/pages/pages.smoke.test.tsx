@@ -128,6 +128,9 @@ describe('page smoke tests', () => {
     }
     expect(text).toContain('Спогад слухача');
     expect(container.querySelector('a[href="/library/albums/a1"]')).not.toBeNull();
+    // Банер бере місто з профілю, а не захардкоджений Львів
+    expect(text).toContain('Нові треки від артистів міста Kyiv');
+    expect(text).not.toContain('Львова');
   });
 
   it('NowPlaying full screen shows the track, memory and opens the legend', async () => {
