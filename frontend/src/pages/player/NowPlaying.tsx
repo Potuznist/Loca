@@ -4,6 +4,7 @@ import { Pause, Play, SkipBack, SkipForward, Shuffle, Repeat, Volume2, ChevronsD
 import { useAudioStore } from '@/stores/audioStore';
 import { useAuth } from '@/context/AuthContext';
 import { toggleTrackLike } from '@/services/tracks';
+import CoverArt from './now-playing/CoverArt';
 import LegendDialog from './now-playing/LegendDialog';
 import MemoryComposer from './now-playing/MemoryComposer';
 import MemoryTicker from './now-playing/MemoryTicker';
@@ -88,7 +89,6 @@ export default function NowPlaying({ hasBottomNav = false }: Readonly<NowPlaying
 
   const trackTitle = currentTrack?.title ?? 'Невідомий трек';
   const trackArtist = currentTrack?.artistName ?? 'Невідомий виконавець';
-  const cover = currentTrack?.coverImageUrl ?? '';
   const progressPercent = duration > 0 ? Math.min((currentTime / duration) * 100, 100) : 0;
 
   const renderMemoryComposer = (positionClassName: string, panelWidthClassName: string) => (
@@ -117,7 +117,7 @@ export default function NowPlaying({ hasBottomNav = false }: Readonly<NowPlaying
           </Link>
 
           <div className="flex flex-1 flex-col items-center justify-center gap-8 overflow-hidden pb-8 pt-14">
-            <img src={cover} alt={`${trackTitle} cover`} className="h-72 w-72 rounded-3xl object-cover shadow-2xl shadow-black/40" />
+            <CoverArt src={currentTrack?.coverImageUrl} alt={`${trackTitle} cover`} className="h-72 w-72 rounded-3xl shadow-2xl shadow-black/40" />
 
             <div className="w-full max-w-2xl text-center">
               <h2 className="text-3xl font-extrabold tracking-tight">{trackTitle}</h2>
