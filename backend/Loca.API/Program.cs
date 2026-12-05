@@ -10,6 +10,8 @@ using Microsoft.OpenApi.Models;
 using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Loca.API.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -34,6 +36,11 @@ builder.Services.AddSingleton<IAmazonS3>(_ =>
 });
 
 builder.Services.AddControllers();
+
+// Health checks: /health — процес живий, /health/ready — доступні PostgreSQL і MinIO
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<ApplicationDbContext>("postgres", tags: ["ready"])
+    .AddCheck<MinioHealthCheck>("minio", tags: ["ready"]);
 builder.Services.AddScoped<Loca.API.Interfaces.IStorageService, MinioStorageService>();
 builder.Services.AddScoped<Loca.API.Interfaces.ITokenService, TokenService>();
 builder.Services.AddScoped<Loca.API.Interfaces.IAudioMetadataReader, AudioMetadataReader>();
@@ -162,6 +169,14 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+// Анонімні й без rate limit — їх опитують оркестратор і моніторинг
+app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready"),
+    ResponseWriter = HealthCheckResponseWriter.WriteAsync,
+});
 
 // Застосовуємо міграції автоматично, щоб на чистій БД застосунок не падав.
 await using (var migrationScope = app.Services.CreateAsyncScope())

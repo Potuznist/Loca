@@ -80,6 +80,7 @@ backend/
 │   │   ├── PasswordService     # IPasswordService — Identity PasswordHasher + legacy BCrypt; upgrades old hashes on successful verify
 │   │   ├── MinioEndpoint       # Parses MinIO:Endpoint / MinIO:UseSsl (http vs https for client and presigned URLs)
 │   │   ├── TokenService, NominatimGeocodingService
+│   │   ├── MinioHealthCheck    # IHealthCheck — lists 1 key from the bucket, 3 s timeout, never throws
 │   │   └── BucketInitializer   # Auto-creates `loca-audio-files` bucket on startup + Development seed
 │   ├── Extensions/             # ClaimsPrincipal.GetUserId()
 │   ├── Interfaces/             # IStorageService, ITrackSyncService, ITrackDtoMapper, IPasswordService, IAudioMetadataReader, ITokenService, IGeocodingService
@@ -99,6 +100,8 @@ backend/
 **Domain**: `Track` → `Album` (required FK, cascade delete). `Track.OwnerId` → `User` (nullable, SetNull) — only the owner can delete a track. `User` ↔ `Track` likes via `UserLikedTrack` entity. Like is a toggle (`POST /{id}/like`).
 
 **Startup**: `Program.cs` applies EF migrations automatically and tolerates Postgres/MinIO being down (logs a warning). In Development, on an empty DB seeds local `SeedData/*.mp3` (gitignored — media lives in MinIO, see `SeedData/README.md`) plus test user `listener@loca.fm` / `listener123` (city `Kyiv`).
+
+**Health**: `GET /health` — liveness (no dependency checks); `GET /health/ready` — PostgreSQL (`AddDbContextCheck`) + MinIO, JSON `{ status, checks[] }`, 503 when anything is down. Both anonymous, no rate limit.
 
 **CORS**: `FrontendDevServer` policy allows `http://localhost:5173`.
 
