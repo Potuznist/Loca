@@ -137,6 +137,9 @@ describe('page smoke tests', () => {
     await render(<NowPlaying />, '/now-playing');
 
     expect(container.textContent).toContain('Нічний Київ');
+    // Без обкладинки — заглушка, а не бите зображення
+    expect(container.querySelector('[role="img"][aria-label="Нічний Київ cover"]')).not.toBeNull();
+    expect(container.querySelector('img[alt="Нічний Київ cover"]')).toBeNull();
     await waitForText('Спогад слухача');
 
     const legendButton = [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Легенда');
